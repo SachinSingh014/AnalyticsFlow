@@ -136,6 +136,38 @@ Instead of talking to a Chart Agent, the Supervisor simply calls a native tool. 
     it will check whether the response is correct or not.
     if the response is not correct then it will pass the response to the supervisor agent and ask him to correct it.
     if the data is found correct it will also the tell the response formatter agent to give the response to the user in a proper format.
+    (This is a proven, highly effective design pattern known in AI architecture as LLM-as-a-Judge with a Reflection Loop.
+    By positioning the Validation Agent as a strict gatekeeper that only evaluates the Supervisor's final draft against the user's constraints, you create a powerful "control surface" that prevents hallucinated or incomplete data from reaching the user.
+    However, implementing a self-correction loop introduces the risk of infinite loops and latency spikes.
+    To make this work in production, you must enforce strict engineering boundaries around the Validation Agent.
+        1. The Validation Agent Must Return Structured JSONThe Supervisor cannot use a vague text response like "This looks okay but you forgot the charts." The Validation Agent must output a strict, deterministic schema that the system can programmatically route.
+            Give the Validation Agent this output schema:JSON{
+            "pass": boolean,
+            "score": integer (0-100),
+            "critique_reason": "string (Max 2 sentences explaining EXACTLY what is missing based on the prompt/memory)",
+            "missing_elements": ["list", "of", "missing", "data", "points"]
+            }
+        2. The Hard Retry Limit (The "Circuit Breaker")
+            When a judge flags an output, the workflow sends the output back to the Supervisor with the judge’s feedback attached,
+            creating an automated self-correction loop. 
+            However, if the Supervisor lacks the data to fix the problem, 
+            the two agents will bounce the query back and forth forever.  
+            Implement a strict code-level circuit breaker: Max 2 Retries.
+                Attempt 1: Supervisor -> Validation Agent (Score: 60/100).
+                Attempt 2 (Retry 1): Supervisor fixes it -> Validation Agent (Score: 75/100).
+                Attempt 3 (Retry 2): Supervisor fixes it -> Validation Agent (Score: 75/100).
+                Circuit Breaker trips: The loop halts. The system passes the best available draft to the Response Formatter,
+                appending a warning: "I was only able to partially complete this analysis because [critique_reason]."
+            3. The Adversarial System Prompt
+                The Validation Agent must have a fundamentally different mindset than the Supervisor. The Supervisor is built to answer questions; the Validation Agent must be built to find flaws.
+                Write its system prompt to be adversarial:  "You are an adversarial quality assurance judge. Your ONLY job is to compare the Supervisor's Draft Answer against the User's Original Prompt and their Global Memory preferences. You are looking for missing constraints. If the user asked for 2024 data and the draft shows 2025 data, you must fail it. If the user's memory requires bullet points and the draft is a paragraph, you must fail it. Be ruthless but highly specific in your critique."
+            4. The Execution Flow:
+                Drafting: The Supervisor finishes orchestration and compiles a Draft_Payload.
+                Judging: The Supervisor pauses and sends the Draft_Payload, the User_Prompt, and the Memory_Context to the Validation Agent.
+                Scoring: The Validation Agent runs its evaluation and returns the structured JSON.
+                Routing:
+                    If score >= 80 -> Supervisor passes data to the Response Formatter (Agent 9).
+                    If score < 80 -> Supervisor reads critique_reason, updates the Analytical State, and queries the Code Executor again to fix the gaps.
 9.RESPONSE FORMATTER AGENT -
     this agent is mainly responsible for the info giving the supervisor agent let it be info and chart and format it according to how userr likes it as stored in the global memory if not then use the default format.
 10.The Code Executor (The Quant) -

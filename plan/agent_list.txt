@@ -1,0 +1,109 @@
+AGENTS LIST FOR V1 DEPLOYMENT
+WE WILL GO FROM TOP TO DOWN FOR THE AGENT LIST STARTING FROM FIRST INTERACTION OF THE USER TO THE FINAL ANSWER TO THE USER
+
+
+WORKFLOW -
+                         USER
+                           │
+                           ▼
+                APPLICATION / GATEWAY
+                           │
+                 ┌─────────┴─────────┐
+                 │                   │
+            User Prompt          File Upload
+                 │                   │
+                 │                   ▼
+            INTERACTION_AGENT   DATA PROCESSING
+                 │                   |
+                 │                   |
+                 │                   |
+                 |            DATA INGESTION/DATA PARSING
+                 │            1. CHUNK THE DATA
+                 │            2. CREATE METADATA
+                 │            3. CREATE DATA OBJECTS
+                 │            4. CREATE RAG OBJECTS
+                 │                   │
+                 │          ┌────────┼────────┐
+                 │          │        │        │
+                 │          ▼        ▼        ▼
+                 │       Metadata  Data     RAG
+                 │                Objects
+                 │                   │
+                 └─────────┬─────────┘
+                           |
+                           ▼
+                     SUPERVISOR
+                           │
+                    Prompt provided?
+                     /             \
+                   YES              NO
+                    │                │
+                    │          Global Memory
+                    │                │
+                    │       Similar analysis?
+                    │          /          \
+                    │        YES          NO
+                    │         │            │
+                    │         │       Web Search
+                    │         │            │
+                    │         └─────┬──────┘
+                    │               ▼
+                    │       Analysis Recommendations
+                    │               │
+                    │               ▼
+                    │              USER
+                    │               │
+                    │          Select / Confirm
+                    │               │
+                    └───────┬───────┘
+                            ▼
+                       PLAN ANALYSIS
+                            │
+                            ▼
+                       DELEGATE AGENTS
+                            │
+              ┌─────────────┼─────────────┐
+              ▼             ▼             ▼
+          Agent A       Agent B       Agent C
+              │             │             │
+              └─────────────┼─────────────┘
+                            ▼
+                       SUPERVISOR
+                            │
+                       Evaluate Result
+                            │
+                  ┌─────────┴─────────┐
+                  │                   │
+               Complete            More Work
+                  │                   │
+                  │                   └──────► Supervisor
+                  │
+                  ▼
+              FINAL RESULT
+                  │
+                  ▼
+          VALIDATION AGENT
+                  │
+            ┌─────┴─────┐
+            │           │
+          PASS         FAIL
+            │           │
+            │           └──────► SUPERVISOR
+            │
+            ▼
+        SYNTHESIS AGENT
+            │
+            ▼
+      ANSWER + CHART SPEC
+            │
+            ▼
+          CHAT UI
+
+1.INTERACTION_AGENT - 
+    THIS AGENT WILL TAKE THE INPUT OF THE USER AND GET IT INTO A DIRECT MESSAGE WHAT THE USER INTENT IS AND PASS IT TO THE USER.
+    WHEN THERE IS NO MESSAGE PASSED FROM THE USER AND ONLY A DOCUMENT IS PASSED THEN IT NEEDS TO TELL THE SUPERVISOR AGENT THAT THE USER WANTS A LIST OF OPERATIONS THAT CAN BE DONE ON IT.
+    also understand the intent of the user with the data.
+    it also needs to be gateway for that the request if there is one is genuinly of data analtyics if not it can directly talk to the response formatter agent and tell the user invalid request.
+2.SUPERVISOR_AGENT -
+    
+    

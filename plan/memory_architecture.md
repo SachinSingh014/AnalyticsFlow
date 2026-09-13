@@ -1287,20 +1287,20 @@ They do not directly manipulate persistent Global Memory.
 
 ---
 
-# 43. Relationship With Analytical State Agent
+# 43. Relationship With Analytical State JSON Whiteboard
 
-There is a deliberate parallel between the two architectures.
+There is a deliberate contrast between how state and memory are handled.
 
 ### Analytical State
 
 ```text
-Agent
+Supervisor
    ↓
-State Candidate
+update_analytical_state()
    ↓
-Analytical State Agent
+JSON Whiteboard
    ↓
-Update / Reject
+Strict Fixed Slots
 ```
 
 ### Global Memory

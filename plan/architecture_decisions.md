@@ -769,31 +769,29 @@ It is not an analytical agent.
 
 ---
 
-# 24. Analytical State Agent
+# 24. Analytical State JSON Object
 
-Unlike basic Metadata Management, Analytical State management requires reasoning.
+Unlike basic Metadata Management, Analytical State requires constant, high-speed updates without the risk of hallucination.
 
-Therefore, the system includes an **Analytical State Agent**.
+Therefore, the system uses a strictly typed **JSON Object (The Whiteboard)** rather than an agent.
 
-Analysis agents can propose potential state updates.
+Analysis agents cannot modify the state.
 
 ```text
 Analysis Agent
       ↓
-Potential State Update
+Returns Finding
       ↓
-Analytical State Agent
+Supervisor Agent
       ↓
-Evaluate Relevance
-      │
-      ├── Important → Update State
-      │
-      └── Not Important → Reject
+update_analytical_state(key, value)
+      ↓
+JSON Whiteboard Updated
 ```
 
-The Analytical State Agent determines whether newly discovered information is important enough to become analytical state.
+The Supervisor is the sole editor of the JSON state. It enforces fixed slots to prevent bloat.
 
-The Supervisor can read Analytical State but should not directly own its modification.
+Sub-agents receive the current state injected as read-only context in their prompts.
 
 ---
 
@@ -1644,8 +1642,7 @@ The Gateway should not become the analytical orchestrator.
 | Dataset ingestion           | Data Ingestion / Processing     |
 | Metadata extraction         | Metadata System                 |
 | Metadata management         | Metadata System                 |
-| Analytical State evaluation | Analytical State Agent          |
-| Analytical State management | Analytical State System         |
+| Analytical State management | Supervisor (via JSON Whiteboard)|
 | RAG retrieval               | RAG System / Tool               |
 | Tool execution              | Agents / Tools                  |
 | Global Memory management    | Memory Manager                  |

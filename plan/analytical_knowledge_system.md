@@ -772,302 +772,46 @@ employee_id appears to be unique
 
 or:
 
-```text
-department_id appears to correspond to
-Departments.department_id
-```
+The recommended architecture is to use a strictly typed JSON object:
 
-However, these are more analytical/derived observations than basic file metadata.
+> **The Analytical State (The Whiteboard)**
 
-They should go through controlled knowledge-management mechanisms rather than allowing agents to directly manipulate database records.
+Its responsibility is to maintain the current analytical state in memory, without relying on LLM reasoning.
 
 ---
 
-# 24. Who Writes Analytical State?
+# 25. The JSON Whiteboard vs. State Agent
 
-Analytical State is different because it requires reasoning.
+Previously, the system considered an "Analytical State Agent" to reason about state. This has been **eliminated** because:
+- State corruption via hallucination causes downstream Python failures.
+- Latency is too high for simple CRUD operations.
+- Agents act like note-takers, causing context bloat.
 
-The recommended architecture is to introduce a dedicated:
-
-> **Analytical State Agent**
-
-Its responsibility is to maintain the current analytical state.
-
----
-
-# 25. Analytical State Agent
-
-The Analytical State Agent is an actual **reasoning agent**.
-
-Its responsibility is:
-
-> **Determine whether newly discovered information is relevant and important enough to affect the current Analytical State, and maintain the state accordingly.**
-
-It is not responsible for deciding the overall system task.
-
-That remains the Supervisor Agent's responsibility.
+Instead, the Analytical State is a strictly typed JSON object with fixed slots (e.g., `current_goal`, `active_datasets`, `applied_filters`, `established_facts`, `status`).
 
 ---
 
-# 26. Supervisor vs Analytical State Agent
+# 26. Supervisor Access
 
-These two agents have different responsibilities.
+The Supervisor is the sole entity allowed to update the Analytical State JSON object.
 
-## Supervisor Agent
-
-The Supervisor answers:
-
-> **"What should the system do?"**
-
-Responsibilities include:
-
-* Understand user intent
-* Plan analysis
-* Delegate work
-* Select specialized agents
-* Coordinate agents
-* Combine results
-* Decide which tools to use
-
----
-
-## Analytical State Agent
-
-The Analytical State Agent answers:
-
-> **"What information should define the current analytical context?"**
-
-Responsibilities include:
-
-* Evaluate state candidates
-* Determine relevance
-* Determine importance
-* Update Analytical State
-* Detect conflicting state
-* Remove or replace stale state
-* Keep state focused
-
----
-
-# 27. State Candidate Flow
-
-Specialized agents should not directly modify persistent Analytical State.
-
-Instead:
+When the Supervisor evaluates a finding returned by a Code Executor or Semantic Retriever, it decides if the finding is important. If yes, it calls a native tool:
 
 ```text
-Specialized Agent
-        ↓
-Finding / State Candidate
-        ↓
-Analytical State Agent
-        ↓
-Evaluate
-        │
-   ┌────┴────┐
-   │         │
-Relevant   Not Relevant
-   │         │
-   ▼         ▼
-Update      Ignore
-State
-```
-
-For example:
-
-```text
-Analysis Agent:
-
-"15% of salary values are missing."
-```
-
-The Analytical State Agent evaluates:
-
-```text
-Current analysis:
-Compare average salary by department
-
-Does missing salary affect the analysis?
-    YES
-```
-
-Then it may add:
-
-```text
-Important Data Consideration:
-    salary contains 15% missing values
+update_analytical_state(key, value)
 ```
 
 ---
 
-# 28. Example of a Non-Relevant Finding
+# 27. Sub-Agent Access
 
-Suppose an agent discovers:
+Sub-agents (like the Code Executor or Semantic Retriever) are **Strictly Read-Only**.
 
-```text
-The workbook contains a hidden sheet named Sheet4.
-```
-
-The State Agent can determine:
-
-```text
-Is this useful information?
-    Possibly
-
-Does it affect the current analysis?
-    No
-
-Action:
-    Do not add to Analytical State
-```
-
-The information may still be represented in metadata or other dataset knowledge.
+The current JSON state is injected into the top of the worker's prompt as context. They cannot overwrite the Whiteboard directly. This guarantees that a failed Pandas script or bad reasoning loop cannot corrupt the global context.
 
 ---
 
-# 29. Analytical State Agent as a Gatekeeper
-
-The Analytical State Agent therefore acts as a **gatekeeper**.
-
-Whenever an agent discovers something that might influence the current analysis:
-
-```text
-Finding
-   ↓
-State Candidate
-   ↓
-Analytical State Agent
-   ↓
-Relevance Evaluation
-   ↓
-Update / Reject / Ignore
-```
-
-This prevents Analytical State from becoming a dumping ground.
-
----
-
-# 30. Agents Should Not Directly Modify State
-
-Avoid:
-
-```text
-Agent A ─────→ Database
-Agent B ─────→ Database
-Agent C ─────→ Database
-Agent D ─────→ Database
-```
-
-Instead:
-
-```text
-Agent
-  ↓
-State Candidate
-  ↓
-Analytical State Agent
-  ↓
-Controlled State Update
-  ↓
-Persistence
-```
-
-This provides:
-
-* Validation
-* Consistency
-* Centralized reasoning
-* Easier debugging
-* Better observability
-* Less state corruption
-* Clear ownership
-* Reduced coupling
-
----
-
-# 31. Controlled Interface
-
-Specialized agents should interact with the Analytical State Agent through a controlled interface/tool.
-
-Conceptually:
-
-```text
-report_state_candidate(...)
-```
-
-An agent can report:
-
-```text
-Finding:
-    15% of salary values are missing.
-
-Potential impact:
-    May affect average salary calculation.
-```
-
-The Analytical State Agent then evaluates it.
-
-Possible outcomes:
-
-```text
-ACCEPT
-IGNORE
-REJECT
-UPDATE EXISTING STATE
-REMOVE STALE STATE
-```
-
----
-
-# 32. Integration With MCP
-
-Since MCP is being used in the system for tool calling, the State Agent can expose controlled functionality through tools/interfaces.
-
-Conceptually:
-
-```text
-Specialized Agent
-       ↓
-MCP Tool
-       ↓
-Analytical State Agent
-       ↓
-State Evaluation
-       ↓
-State Manager / Persistence Layer
-```
-
-MCP provides the standardized tool-calling interface.
-
-It does not replace the reasoning responsibility of the Analytical State Agent.
-
----
-
-# 33. Important Distinction: Agent vs Manager
-
-The final architecture should distinguish between **reasoning components** and **persistence/control components**.
-
-### Metadata Manager
-
-```text
-NOT AN AGENT
-```
-
-It performs deterministic metadata management.
-
-### Analytical State Agent
-
-```text
-IS AN AGENT
-```
-
-It performs reasoning about the relevance and importance of analytical information.
-
-A persistence layer may still exist underneath the State Agent to actually save the approved state.
-
----
-
-# 34. Final Responsibility Architecture
+# 28. Final Responsibility Architecture
 
 ```text
                          USER
@@ -1081,114 +825,21 @@ A persistence layer may still exist underneath the State Agent to actually save 
        Analysis Agents  Knowledge    RAG Tools
                           Tools
              │
-             │ Findings
+             │ Findings (Raw data)
              ▼
-                  ANALYTICAL STATE AGENT
+                  SUPERVISOR AGENT
                           │
                     ┌─────┴─────┐
                     │           │
                  Relevant    Not Relevant
                     │           │
                     ▼           ▼
-              Update State     Ignore
-```
-
-For data ingestion:
-
-```text
-                         USER FILE
-                             │
-                             ▼
-                    DATA INGESTION PIPELINE
-                             │
-                 ┌───────────┼───────────┐
-                 ▼           ▼           ▼
-               Parser     Profiler    Detector
-                 │           │           │
-                 └───────────┼───────────┘
-                             ▼
-                     METADATA MANAGER
-                             │
-                             ▼
-                       DATASET METADATA
+           update_analytical_state()
 ```
 
 ---
 
-# 35. Complete Analytical Knowledge Architecture
-
-The complete architecture can therefore be represented as:
-
-```text
-                    ANALYTICAL KNOWLEDGE SYSTEM
-                               │
-              ┌────────────────┼────────────────┐
-              │                │                │
-              ▼                ▼                ▼
-          METADATA       ANALYTICAL STATE    RAG RESULTS
-              │                │                │
-              ▲                ▲                ▲
-              │                │                │
-       Metadata Manager   State Agent        RAG System
-              ▲                ▲
-              │                │
-       Ingestion/Data      Supervisor +
-        Processing        Analysis Agents
-```
-
----
-
-# 36. Complete Data/Reasoning Flow
-
-```text
-                         USER
-                           │
-                           ▼
-                    FILE / QUESTION
-                           │
-             ┌─────────────┴─────────────┐
-             │                           │
-             ▼                           ▼
-      DATA INGESTION                SUPERVISOR
-             │                           │
-             ▼                           ▼
-      PARSER / PROFILER           ANALYSIS AGENTS
-             │                           │
-             ▼                           │
-      METADATA MANAGER                  │
-             │                           │
-             ▼                           │
-      DATASET METADATA                  │
-                                         │
-                                         ▼
-                                      FINDINGS
-                                         │
-                                         ▼
-                              ANALYTICAL STATE AGENT
-                                         │
-                              ┌──────────┴──────────┐
-                              ▼                     ▼
-                         Update State              Ignore
-                              │
-                              ▼
-                       ANALYTICAL STATE
-
-
-                    RAG SYSTEM
-                         │
-                         ▼
-                    RAG RESULTS
-```
-
-All three components then form:
-
-```text
-                ANALYTICAL KNOWLEDGE SYSTEM
-```
-
----
-
-# 37. Final Rules
+# 29. Final Rules
 
 The following rules are considered finalized.
 

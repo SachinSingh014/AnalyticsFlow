@@ -78,7 +78,7 @@ The system follows a strict separation of concerns.
 | Dataset parsing              | Data Processing Layer           |
 | Metadata extraction          | Data Processing Layer           |
 | Metadata management          | Metadata Manager                |
-| Analytical State maintenance | Analytical State Agent          |
+| Analytical State maintenance | **Supervisor (via JSON Tool)**  |
 | RAG retrieval                | RAG System / Tools              |
 | Tool execution               | Tools / Tool-capable agents     |
 | Chat Memory creation         | Background Memory System        |
@@ -549,78 +549,52 @@ The Supervisor uses this information when planning the next step.
 
 However:
 
-> **The Supervisor does not directly own or manage the Analytical State.**
+> **The Analytical State is not an agent; it is a strictly typed JSON object (The Whiteboard).**
 
-That responsibility belongs to the Analytical State Agent.
+The Supervisor is the sole editor of this state.
 
 ---
 
-# 19. Analytical State Agent Relationship
+# 19. Analytical State (The JSON Whiteboard)
 
-The system uses a dedicated Analytical State Agent.
+Instead of relying on a dedicated, non-deterministic "State Agent" that might hallucinate or corrupt data, the state is managed via a strict JSON object.
 
-The Supervisor can discover or receive information that may affect the state.
+This ensures:
+- Zero-latency updates.
+- Immunity to context bloat (via fixed slots and overwriting keys).
+- Perfect synchronization across the orchestrator and delegate agents.
 
-Instead of directly modifying the state:
+When the Supervisor determines the state needs updating, it calls a native tool:
 
 ```text
 Supervisor
     ↓
-Direct database modification
-```
-
-the preferred architecture is:
-
-```text
-Supervisor / Analysis Agent
-          ↓
-     State Candidate
-          ↓
-Analytical State Agent
-          ↓
-Evaluate relevance
-          ↓
-Update Analytical State
+update_analytical_state(key, value)
+    ↓
+JSON State Updated
 ```
 
 ---
 
-# 20. Why the Analytical State Agent Exists
+# 20. Strict Role Enforcements for State
 
-Not every piece of information discovered during analysis should become part of the current analytical state.
+Because state corruption can cause downstream Python code to fail, access controls are rigid:
 
-For example:
+- **Supervisor (Read/Write)**: Has exclusive access to the `update_analytical_state` tool.
+- **Sub-Agents (Read-Only)**: The current JSON is injected into their prompt as context. They cannot overwrite the Whiteboard directly.
+- **Gateway Agent (Reset)**: When a new analytical request begins, it triggers `clear_state()` to wipe the JSON object to nulls.
 
-```text
-Finding:
-15% of salary values are missing.
-```
-
-If the current task is:
+For example, when a Code Executor finds an answer:
 
 ```text
-Compare average salary by department.
+Code Executor returns $5.2M
+      ↓
+Supervisor evaluates it
+      ↓
+Supervisor calls update_analytical_state("established_facts", ["Q3 revenue is $5.2M"])
 ```
 
-this may be highly relevant.
-
-The State Agent can add:
-
-```text
-Important Data Consideration:
-Salary contains 15% missing values.
-```
-
-But:
-
-```text
-Finding:
-The workbook contains a hidden Sheet4.
-```
-
-may not affect the current analysis.
-
-The State Agent can therefore reject or ignore it.
+This prevents the state from infinitely bloating with raw pandas tracebacks.
 
 ---
 

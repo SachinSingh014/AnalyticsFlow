@@ -105,5 +105,47 @@ WORKFLOW -
     also understand the intent of the user with the data.
     it also needs to be gateway for that the request if there is one is genuinly of data analtyics if not it can directly talk to the response formatter agent and tell the user invalid request.
 2.SUPERVISOR_AGENT -
-    
-    
+    this agent will be the heart of the system.
+    it will orchestrate all the other agents. 
+    it will plan the whole operation and delegate the work to the specialized agents.
+    it will evaluate the results of the specialized agents and decide whether the analytical task is complete.
+    it will use web search tool to get external information when needed.
+    it will use Analysis agent to get the list of operations that can be done on the given data if its doesnt have any data present for that in the memory.
+    it will use memory to get the previous conversations and datasets and analytical state.
+    it will ask the user question through the response formatter agent if it needs any clarification.
+3.ANALYTICAL STATE JSON OBJECT (Replaces Analytical State Agent) -
+    The analytical state is now a strictly typed JSON object hosted in standard application memory (The Whiteboard).
+    It acts as a transactional whiteboard that holds the active, temporary context of the current math problem.
+    It is governed entirely by standard code and updated exclusively by the Supervisor via native tool calling.
+    It enforces a fixed slot system (e.g., current_goal, active_datasets, applied_filters, established_facts, status) to prevent context bloat.
+4.MEMORY MANAGER AGENT -
+    this agent will be responsible for managing the global memory of the system.
+    it will recive the data from various agents and then it will evaluate it.
+    once it evaluates the recived data it will get it in proper format and add it to global memory.
+5.Data Strategist AGENT -
+    this agent is mainly present to help supervisor agent in the to tell him what kinds of analysis can be done on the given type of data.
+6.CHART AGENT -
+    its main purpose is it makes chart on the data provided by the supervisor agent.
+    what chart to make will also be given to him by the supervisor.
+7.REPORT AGENT -
+    this agent main purpose is to make a chart using the global memory and the sample provided by the user and make word file for the report.
+    the report should be in a format that can be understood by a common man.
+8.VALIDATION AGENT -
+    this agent main purpose is to validate the response given by the supervisor agent.
+    it will check whether the response is correct or not.
+    if the response is not correct then it will pass the response to the supervisor agent and ask him to correct it.
+    if the data is found correct it will also the tell the response formatter agent to give the response to the user in a proper format.
+9.RESPONSE FORMATTER AGENT -
+    this agent is mainly responsible for the info giving the supervisor agent let it be info and chart and format it according to how userr likes it as stored in the global memory if not then use the default format.
+10.The Code Executor (The Quant) -
+    This is your most critical data analysis agent. It handles all mathematics, filtering, joining, and statistical modeling.
+    Input: Metadata (schemas, column names) and the analytical goal from the Supervisor.
+    Action: It writes and executes Python (using Pandas, Scipy, Scikit-learn) or SQL queries in a sandboxed environment against the structured data.
+    Output: Hard numbers, aggregated tables, or statistical results.
+    Why it exists: LLMs cannot do math reliably on their own. They must write code to let a compute engine do the math.
+11.The Semantic Retriever (The Qualitative Analyst) -
+    This agent handles unstructured text analysis that code cannot easily solve.
+    Input: The vector index (RAG) of parsed text (from PDFs or Word docs) and the analytical question.
+    Action: It performs similarity searches, reads chunks of text, and synthesizes answers based only on the retrieved context.
+    Output: Extracted facts, summaries, or citations.
+    Why it exists: You cannot query a 50-page policy document with a SQL JOIN. You need semantic search.

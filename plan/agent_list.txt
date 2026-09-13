@@ -124,7 +124,8 @@ WORKFLOW -
     once it evaluates the recived data it will get it in proper format and add it to global memory.
 5.Data Strategist AGENT -
     this agent is mainly present to help supervisor agent in the to tell him what kinds of analysis can be done on the given type of data.
-6.CHART AGENT -
+6.CHART AGENT - changed to a tool (The generate_chart Tool
+Instead of talking to a Chart Agent, the Supervisor simply calls a native tool. The application backend catches this tool call, executes standard Python/JS charting libraries, and returns the image reference.)
     its main purpose is it makes chart on the data provided by the supervisor agent.
     what chart to make will also be given to him by the supervisor.
 7.REPORT AGENT -

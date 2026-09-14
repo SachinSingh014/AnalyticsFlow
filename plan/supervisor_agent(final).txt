@@ -1,0 +1,612 @@
+Agent 2 — Supervisor Agent
+
+The Supervisor is the heart and central orchestrator of the analytical system.
+
+Its responsibility is not to directly perform every analysis. Its responsibility is to determine what needs to happen, who should do it, in what order, and whether the resulting work is sufficient.
+
+2.1 Input to Supervisor
+
+The Supervisor receives a structured analytical request from the Interaction Agent.
+
+The Interaction Agent should already have determined that the request is relevant to data analysis.
+
+For example:
+
+User:
+"Show me the average salary for every department."
+
+        ↓
+
+Interaction Agent
+
+        ↓
+
+Structured Request
+
+{
+    "type": "data_analysis",
+    "intent": "calculate_average",
+    "objective": "average salary by department",
+    "datasets": ["dataset_123"]
+}
+
+        ↓
+
+Supervisor
+
+The exact schema will be finalized later.
+
+2.2 Supervisor's Core Responsibility
+
+The Supervisor:
+
+Plans, orchestrates, delegates, evaluates, and controls the analytical workflow.
+
+It should be the central decision-making component for analytical execution.
+
+                 SUPERVISOR
+                     │
+        ┌────────────┼────────────┐
+        ▼            ▼            ▼
+   Data Strategist  Quant    Semantic Retriever
+        │            │            │
+        └────────────┼────────────┘
+                     ▼
+                 Results
+                     │
+                     ▼
+                SUPERVISOR
+                     │
+                     ▼
+                Validation
+                     │
+                     ▼
+                  Synthesis
+2.3 Supervisor Responsibilities
+1. Understand the structured analytical request
+
+The Interaction Agent has already established that the request is related to data analysis.
+
+The Supervisor determines what analytical work is actually required.
+
+It should identify:
+
+Objective
+Required datasets
+Required data objects
+Required analysis
+Constraints
+Expected output
+Whether external information is required
+Whether structured or unstructured analysis is required
+2. Create the analytical plan
+
+The Supervisor determines the sequence of operations.
+
+For example:
+
+User Request
+     ↓
+Supervisor
+     ↓
+Plan:
+1. Inspect dataset
+2. Filter records
+3. Calculate averages
+4. Compare departments
+5. Validate results
+6. Generate chart
+7. Format response
+
+The plan should be dynamic.
+
+A simple request might require only one specialized agent, while a complicated request could require several.
+
+3. Delegate work
+
+The Supervisor chooses the appropriate specialized agent.
+
+For example:
+
+Structured numerical analysis
+        ↓
+Code Executor / Quant
+Unstructured document analysis
+        ↓
+Semantic Retriever
+"What analyses can I perform?"
+        ↓
+Data Strategist
+Need a chart
+        ↓
+Generate Chart Tool
+
+The Supervisor should not perform these specialized tasks itself when a dedicated component exists for them.
+
+2.4 Supervisor and Data Strategist
+
+One important responsibility you specified is the no-prompt upload case.
+
+The Interaction Agent identifies:
+
+User uploaded document
++
+No user message/prompt
+
+It tells the Supervisor that the user wants to know:
+
+What operations/analyses can be performed on this data?
+
+Then the Supervisor handles the recommendation workflow.
+
+User
+ ↓
+Upload Dataset
+ ↓
+Interaction Agent
+ ↓
+"No analytical instruction provided"
+ ↓
+Supervisor
+
+The Supervisor then checks relevant Global Memory.
+
+Supervisor
+    ↓
+Global Memory
+    ↓
+Previous similar analysis?
+If relevant previous information exists
+
+The Supervisor can use that information to make the recommendations more personalized.
+
+Global Memory
+    ↓
+Previous analysis on similar data
+    ↓
+Supervisor
+    ↓
+Analysis Recommendations
+If useful information isn't available
+
+The Supervisor can invoke the Data Strategist Agent.
+
+Supervisor
+    ↓
+Data Strategist
+    ↓
+Possible analyses for this dataset
+    ↓
+Supervisor
+
+And because Web Search is available in V1, the Supervisor/Data Strategist workflow can use Web Search when external knowledge is required to determine appropriate analysis approaches.
+
+So the responsibility is:
+
+Supervisor
+   │
+   ├── Global Memory
+   │
+   ├── Data Strategist
+   │
+   └── Web Search
+
+The Supervisor ultimately decides which recommendations are appropriate.
+
+2.5 Supervisor and Global Memory
+
+The Supervisor can read relevant Global Memory.
+
+It can use it for things such as:
+
+Previous analytical approaches
+Relevant user preferences
+Previous similar analytical tasks
+Useful historical context
+
+It should not directly manage or modify Global Memory.
+
+That remains the responsibility of the:
+
+Memory Manager Agent
+
+So:
+
+Supervisor
+    ↓
+Read Global Memory
+
+but:
+
+Supervisor
+    ↓
+Potential Memory Candidate
+    ↓
+Memory Manager
+    ↓
+Global Memory
+2.6 Supervisor and Analytical State
+
+The Analytical State is now a strictly typed JSON object, not an agent.
+
+The Supervisor is the only component that directly updates it.
+
+Supervisor
+     │
+     ▼
+Native Tool Call
+     │
+     ▼
+Analytical State JSON
+
+For example:
+
+{
+  "current_goal": "average salary by department",
+  "active_datasets": ["dataset_123"],
+  "applied_filters": [],
+  "established_facts": [],
+  "status": "analysis_in_progress"
+}
+
+The fixed-slot approach prevents the analytical state from becoming an ever-growing context dump.
+
+2.7 Supervisor and Specialized Agents
+
+The Supervisor communicates with specialized agents.
+
+V1 uses:
+
+Agent A
+   ↓
+Supervisor
+   ↓
+Agent B
+
+rather than:
+
+Agent A
+   ↘
+    Agent B
+
+This means the Supervisor remains the central coordinator.
+
+For example:
+
+Supervisor
+    ↓
+Code Executor
+    ↓
+Result
+    ↓
+Supervisor
+    ↓
+Semantic Retriever
+    ↓
+Result
+    ↓
+Supervisor
+
+This makes the execution traceable and easier to debug.
+
+2.8 Supervisor Context Management
+
+The Supervisor can access:
+
+Relevant Global Memory
+Relevant Chat Memory
+Recent conversation context
+Dataset Metadata
+Analytical State
+RAG information
+Agent results
+
+However, it should not blindly pass everything to every agent.
+
+For example:
+
+Supervisor
+    │
+    ├── Quant
+    │     └── Dataset schema + analytical task
+    │
+    ├── Semantic Retriever
+    │     └── Relevant RAG context + question
+    │
+    └── Report Agent
+          └── Required findings + user report requirements
+
+This keeps agent contexts focused.
+
+2.9 Supervisor + Web Search
+
+The Supervisor can use Web Search when external information is needed.
+
+Examples include:
+
+Researching an external fact needed for analysis
+Understanding an external domain concept
+Finding appropriate analytical approaches
+Supporting analysis recommendations when internal memory is insufficient
+
+Web Search is a tool/capability and not a separate agent.
+
+2.10 Supervisor Result Evaluation
+
+Every specialized-agent result comes back to the Supervisor.
+
+The Supervisor evaluates whether the result actually satisfies the assigned task.
+
+Agent
+ ↓
+Result
+ ↓
+Supervisor
+ ↓
+Evaluate
+ ├── Accept
+ ├── More Work
+ ├── Retry
+ └── Reject
+
+For example:
+
+Supervisor:
+"Calculate average salary."
+
+       ↓
+
+Quant
+
+       ↓
+
+Result:
+"Average salary = ₹85,000"
+
+       ↓
+
+Supervisor evaluates:
+- Was the correct dataset used?
+- Were the correct columns used?
+- Was the calculation completed?
+- Does it satisfy the assigned task?
+
+       ↓
+
+Continue / Accept
+2.11 Supervisor and Validation Agent
+
+Once the Supervisor believes the analytical task is complete, it creates the final analytical draft/result.
+
+That result is sent to the Validation Agent.
+
+Supervisor
+     ↓
+Draft Analytical Result
+     ↓
+Validation Agent
+
+The Validation Agent returns structured validation information.
+
+{
+  "pass": true,
+  "score": 92,
+  "critique_reason": "",
+  "missing_elements": []
+}
+
+If the result fails:
+
+Validation Agent
+       ↓
+Failed
+       ↓
+Supervisor
+       ↓
+Fix / Re-run
+       ↓
+Validation Agent
+
+The validation loop is limited to 2 retries.
+
+2.12 Supervisor Circuit Breaker
+
+The validation loop must not continue indefinitely.
+
+Initial Attempt
+      ↓
+Validation
+      ↓
+Fail
+      ↓
+Retry 1
+      ↓
+Validation
+      ↓
+Fail
+      ↓
+Retry 2
+      ↓
+Validation
+      ↓
+Fail
+      ↓
+Circuit Breaker
+
+After the maximum retry limit, the system stops the loop and passes the best available result to the Response Formatter with an appropriate warning.
+
+2.13 Supervisor Asking the User for Clarification
+
+If the Supervisor cannot continue because required information is missing, it should ask the user.
+
+But importantly, the Supervisor itself should not be responsible for the final conversational wording.
+
+Conceptually:
+
+Supervisor
+    ↓
+Needs clarification
+    ↓
+Response Formatter
+    ↓
+User
+
+Then:
+
+User Answer
+    ↓
+Interaction / Gateway
+    ↓
+Supervisor
+    ↓
+Continue workflow
+
+This preserves the separation between analytical orchestration and user-facing response generation.
+
+2.14 Supervisor and Generate Chart Tool
+
+There is no Chart Agent.
+
+The Supervisor directly invokes the native:
+
+Generate Chart Tool
+
+Supervisor
+    ↓
+Generate Chart Tool
+    ↓
+Python / JS Charting Library
+    ↓
+Chart Result
+
+The Supervisor determines:
+
+Whether a chart is needed
+Which chart type is appropriate
+What data should be plotted
+What the chart represents
+
+The tool performs the actual chart generation.
+
+2.15 Supervisor and Report Agent
+
+When the user requests a report, the Supervisor can delegate the report-generation task to the Report Agent.
+
+Supervisor
+    ↓
+Report Agent
+    ↓
+Report Document
+
+The Report Agent can use:
+
+Analytical results
+Relevant Global Memory
+User-provided report samples
+Required report structure
+
+The report should be understandable to a common/non-technical user.
+
+2.16 Supervisor Completion Decision
+
+The Supervisor is responsible for deciding whether the analytical task is complete.
+
+It should ask:
+
+Has the user's analytical objective been satisfied?
+
+Conceptually:
+
+PLAN
+ ↓
+DELEGATE
+ ↓
+RESULT
+ ↓
+EVALUATE
+ ↓
+COMPLETE?
+ ├── YES → Validation
+ │
+ └── NO → Next analytical step
+
+The Supervisor should not finish simply because every delegated agent has returned.
+
+It finishes when the analytical objective has been adequately satisfied.
+
+2.17 Supervisor Does NOT Do
+
+The Supervisor should not:
+
+Handle initial non-analytical filtering
+Generate polished user-facing prose
+Directly perform complex calculations that belong to Quant
+Directly perform semantic document retrieval
+Manage Global Memory
+Manage Chat Memory
+Directly modify original datasets
+Own metadata management
+Own the Analytical State storage logic
+Generate charts itself
+Implement MCP internals
+Implement native tools
+Bypass validation
+Communicate arbitrarily with other agents
+
+Its job is coordination and analytical decision-making.
+
+2.18 Supervisor's Position in the Complete V1 Flow
+
+With your clarification about the Interaction Agent, the architecture now becomes:
+
+                         USER
+                           │
+                           ▼
+                    GATEWAY / APP
+                           │
+                           ▼
+                 INTERACTION AGENT
+                           │
+                    Data Analysis?
+                    /           \
+                  NO             YES
+                  │                │
+                  ▼                ▼
+          RESPONSE FORMATTER   SUPERVISOR
+                  │                │
+                  ▼                ├── Global Memory
+                 USER              ├── Chat Memory
+                                   ├── Analytical State
+                                   ├── Data Strategist
+                                   ├── Web Search
+                                   └── Specialized Agents
+                                            │
+                           ┌────────────────┼───────────────┐
+                           ▼                ▼               ▼
+                         QUANT       SEMANTIC RETRIEVER   REPORT
+                           │                │               │
+                           └────────────────┼───────────────┘
+                                            ▼
+                                       SUPERVISOR
+                                            │
+                                      Generate Chart
+                                         Tool
+                                            │
+                                            ▼
+                                    Final Analytical
+                                         Draft
+                                            │
+                                            ▼
+                                    VALIDATION AGENT
+                                      /          \
+                                   PASS          FAIL
+                                    │              │
+                                    │              ▼
+                                    │          SUPERVISOR
+                                    │          (max 2 retries)
+                                    │
+                                    ▼
+                              RESPONSE FORMATTER
+                                    │
+                                    ▼
+                                   USER

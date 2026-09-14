@@ -1,0 +1,976 @@
+Agent 8 — Validation Agent
+
+Now we move to Agent 8: Validation Agent. This is one of the most important production-grade components because it acts as the quality gate between analytical execution and the user's final answer.
+
+The core idea you defined is:
+
+Supervisor produces the analytical result → Validation Agent independently judges it → only a sufficiently correct result reaches Response Formatter.
+
+The important architectural principle is that the Validation Agent does not fix the answer itself. It identifies what is wrong or missing and sends that information back to the Supervisor.
+
+1. Purpose of the Validation Agent
+
+The Validation Agent is a dedicated LLM-as-a-Judge quality-control agent.
+
+Its job is to answer one question:
+
+"Does the Supervisor's current result actually satisfy the user's request and the system's analytical requirements?"
+
+It should be deliberately separated from the Supervisor because the Supervisor is responsible for getting the task done, while the Validator is responsible for trying to prove that the result is not good enough.
+
+This gives you two different mental models:
+
+Supervisor:
+"How do I solve this?"
+
+Validator:
+"Why might this solution be wrong or incomplete?"
+
+That difference is extremely valuable.
+
+2. Why the Supervisor Alone Should Not Validate
+
+Suppose the user asks:
+
+"Calculate the average revenue for each region in 2024 and show the top 3 regions."
+
+The Supervisor delegates the work to Quant.
+
+Quant returns:
+
+North: 2.4M
+South: 2.1M
+West: 1.9M
+East: 1.7M
+
+The Supervisor might think:
+
+"The calculation looks reasonable. We're done."
+
+But a dedicated Validator could catch:
+
+❌ The result does not explicitly establish that only 2024
+   records were used.
+
+❌ The requested top 3 regions were not clearly identified.
+
+❌ The result does not provide evidence for the filtering constraint.
+
+So the Validator provides an independent quality-control perspective.
+
+3. Position in the Architecture
+
+The Validation Agent sits after the Supervisor has completed its analytical execution.
+
+User
+ ↓
+Gateway
+ ↓
+Interaction Agent
+ ↓
+Supervisor
+ ↓
+ ├── Data Strategist
+ ├── Quant
+ ├── Semantic Retriever
+ ├── Web Search
+ ├── generate_chart
+ └── other allowed tools
+ ↓
+Supervisor produces Draft Result
+ ↓
+Validation Agent
+ ↓
+ ├── PASS
+ │     ↓
+ │  Response Formatter
+ │     ↓
+ │    User
+ │
+ └── FAIL
+       ↓
+    Feedback
+       ↓
+    Supervisor
+       ↓
+    More analysis / correction
+       ↓
+    Validation Agent
+
+So the Validator is effectively a gate.
+
+4. What the Validator Receives
+
+The Validator should not receive only the final prose answer.
+
+That would make it a superficial grammar/checking agent.
+
+It needs enough information to verify the analytical result.
+
+Its input should conceptually contain:
+
+Validation Request
+│
+├── Original User Prompt
+├── Relevant User Constraints
+├── Relevant Global Memory
+├── Relevant Chat Context
+├── Analytical State
+├── Supervisor Draft Result
+├── Agent Results
+├── Evidence / Provenance
+├── Dataset Metadata
+└── Relevant Data References
+
+Not every validation request needs the entire dataset.
+
+The system should provide the minimum sufficient evidence required for validation.
+
+5. Original User Prompt Is Critical
+
+The Validator must always have access to the original analytical request.
+
+For example:
+
+"Compare sales between 2024 and 2025,
+only for the European region,
+and identify which product category grew the most."
+
+The Validator compares the result against each requirement.
+
+It should internally break the request into constraints such as:
+
+Task:
+Compare sales
+
+Time:
+2024 vs 2025
+
+Geography:
+Europe
+
+Dimension:
+Product category
+
+Required conclusion:
+Category with highest growth
+
+Then it checks whether the Supervisor actually satisfied each one.
+
+6. Memory Context
+
+You previously established that Global Memory can contain user preferences.
+
+For example:
+
+{
+  "preference": "User prefers results presented as bullet points"
+}
+
+If that preference is relevant to the requested output, the Validator can verify it.
+
+However, there is an important boundary:
+
+Validation should not treat every memory as an analytical constraint.
+
+For example:
+
+Global Memory:
+User likes dark mode.
+
+That has nothing to do with validating revenue calculations.
+
+But:
+
+Global Memory:
+User prefers analytical summaries to include percentage changes.
+
+could be relevant if the request calls for a summary.
+
+So the Supervisor should provide relevant memory, rather than blindly dumping the entire Global Memory store.
+
+7. Analytical State
+
+The Validator should also receive the relevant Whiteboard state.
+
+For example:
+
+{
+  "current_goal": "Analyze revenue decline",
+  "active_datasets": ["dataset_123"],
+  "applied_filters": [
+    "year = 2024",
+    "region = Europe"
+  ],
+  "established_facts": [
+    "Revenue declined year-over-year"
+  ],
+  "pending_questions": [
+    "Determine largest contributing category"
+  ],
+  "completed_operations": [
+    "Revenue aggregation"
+  ],
+  "status": "validation"
+}
+
+This gives the Validator another source of truth.
+
+It can detect inconsistencies such as:
+
+Whiteboard says:
+year = 2024
+
+Draft says:
+2025 revenue
+
+That should be a validation failure.
+
+8. Evidence Access
+
+This is extremely important.
+
+The Validator shouldn't simply judge:
+
+"Does this answer sound correct?"
+
+It should judge:
+
+"Can this answer be supported by the analytical evidence produced by the system?"
+
+For example:
+
+Supervisor:
+"Revenue decreased by 21.7%."
+
+Quant Result:
+Revenue decreased by 21.7%.
+
+→ Supported.
+
+But:
+
+Supervisor:
+"Revenue decreased primarily because customers
+became more price sensitive."
+
+Quant Result:
+Revenue decreased by 21.7%.
+
+No evidence about customer price sensitivity.
+
+→ Unsupported conclusion.
+
+The Validator should therefore have access to:
+
+Agent Results
+      ↓
+Evidence
+      ↓
+Provenance
+      ↓
+Supporting Data References
+9. Validation Criteria
+
+I would define the Validator around several explicit categories.
+
+A. Task Compliance
+
+Did the answer actually answer the user's question?
+
+Example:
+
+User:
+
+"Find the average salary by department."
+
+Draft:
+
+"Engineering has the highest salary."
+
+That's incomplete.
+
+The Validator should fail it because the user asked for average salary by department, not just the highest department.
+
+B. Constraint Compliance
+
+Did the system respect the user's constraints?
+
+For example:
+
+User:
+"Analyze only 2024 data."
+
+Draft:
+Uses 2024 + 2025.
+
+→ FAIL.
+
+Other constraints could include:
+
+date range
+geography
+department
+product
+dataset
+aggregation
+number of results
+sorting
+requested comparison
+requested visualization
+requested report format
+10. Numerical Correctness
+
+For analytical systems, this is essential.
+
+Suppose Quant produced:
+
+Average revenue = $48,213
+
+but Supervisor says:
+
+Average revenue = $84,213
+
+The Validator should detect the discrepancy.
+
+However, the Validator should not independently become another calculation engine.
+
+The primary numerical source should remain:
+
+Code Executor / Quant
+
+The Validator checks whether the final answer is consistent with the authoritative analytical evidence.
+
+11. Completeness
+
+The Validator should ask:
+
+"Did the system answer all meaningful parts of the request?"
+
+Example:
+
+User:
+1. Calculate total sales
+2. Compare regions
+3. Identify worst-performing region
+4. Create a chart
+
+Supervisor result:
+
+Total sales: $4.2M
+
+Even if $4.2M is perfectly correct:
+
+PASS = false
+
+because three requested components are missing.
+
+12. Evidence Grounding
+
+Every important analytical claim should ideally be traceable to evidence.
+
+For example:
+
+Finding:
+"Sales declined 18.4%."
+
+Evidence:
+Quant result #17
+Dataset: sales_2025.xlsx
+Columns: revenue, date
+Calculation reference: operation_42
+
+This allows the Validator to distinguish:
+
+Supported claim
+
+from:
+
+LLM-generated speculation
+13. Hallucination Detection
+
+The Validator should specifically look for information that was never established.
+
+For example:
+
+Dataset contains:
+sales
+date
+region
+product
+
+Supervisor says:
+
+"The decline was caused by customer dissatisfaction."
+
+But there is:
+
+No customer satisfaction data.
+No survey data.
+No evidence.
+
+The Validator should fail or flag that claim.
+
+14. Scope Verification
+
+Another important check is whether the Supervisor accidentally used the wrong dataset.
+
+Suppose the user says:
+
+"Use the uploaded Q4 Sales dataset."
+
+Supervisor accidentally uses:
+
+Q3_Sales.xlsx
+
+Even if the calculation itself is mathematically correct, the answer is invalid.
+
+The Validator should catch:
+
+Expected dataset:
+Q4 Sales
+
+Used dataset:
+Q3 Sales
+
+→ FAIL
+15. Visualization Validation
+
+Since your system has a native generate_chart tool, the Validator should also verify charts when they are part of the requested result.
+
+For example:
+
+User:
+
+"Show monthly revenue for 2025 as a line chart."
+
+The Validator can check:
+
+Chart exists?             ✓
+Correct dataset?          ✓
+Correct date range?       ✓
+Correct metric?           ✓
+Correct chart type?       ✓
+Correct aggregation?      ✓
+
+It doesn't render or recreate the chart.
+
+It validates the chart artifact metadata and underlying result.
+
+16. The Structured Validator Output
+
+Your proposed schema is good, and I would keep it intentionally small:
+
+{
+  "pass": true,
+  "score": 92,
+  "critique_reason": "",
+  "missing_elements": []
+}
+
+Or when failing:
+
+{
+  "pass": false,
+  "score": 67,
+  "critique_reason": "The requested 2024 filter was not applied and the top three regions were not identified.",
+  "missing_elements": [
+    "2024-only filtering",
+    "Top 3 regions"
+  ]
+}
+
+This is much better than allowing the Validator to return arbitrary prose because the Supervisor can reliably consume the result programmatically.
+
+17. Score
+
+The score should be:
+
+0–100
+
+Conceptually:
+
+100 = fully satisfies request
+80–99 = acceptable
+60–79 = significant problems
+40–59 = major incompleteness
+0–39 = fundamentally incorrect
+
+And your proposed gate:
+
+score >= 80
+      ↓
+PASS
+score < 80
+      ↓
+FAIL
+
+is a reasonable V1 rule.
+
+I would not make the score itself the only criterion, though.
+
+For example:
+
+{
+  "pass": true,
+  "score": 84,
+  "critique_reason": "",
+  "missing_elements": []
+}
+
+is fine.
+
+But if a critical constraint is violated, the Validator should be able to fail regardless of an otherwise decent score.
+
+Conceptually:
+
+Critical constraint violation
+        ↓
+FAIL
+
+This prevents something like:
+
+Score = 85
+
+but:
+User requested 2024
+Answer used 2025
+
+from accidentally passing.
+
+18. The critique_reason Rule
+
+Your requirement of maximum two sentences is a good production constraint.
+
+The reason should answer:
+
+Exactly what is wrong and why it matters.
+
+Bad:
+
+"The answer could be improved."
+
+Good:
+
+"The result uses 2025 data even though the user explicitly requested 2024. Recalculate the aggregation using only records from 2024."
+
+That gives the Supervisor an actionable correction.
+
+19. missing_elements
+
+This should be machine-readable whenever possible.
+
+Example:
+
+"missing_elements": [
+    "2024 date filter",
+    "Top 3 regions",
+    "Revenue comparison chart"
+]
+
+This allows Supervisor to convert the validation result into new tasks.
+
+For example:
+
+Validator
+   ↓
+missing_elements
+   ↓
+Supervisor
+   ↓
+Create corrective task
+   ↓
+Quant
+20. Validator Must NOT Fix the Result
+
+This boundary is critical.
+
+The Validator should not do:
+
+Supervisor result
+       ↓
+Validator
+       ↓
+Validator recalculates everything
+       ↓
+Validator creates corrected answer
+
+Instead:
+
+Supervisor result
+       ↓
+Validator
+       ↓
+FAIL + feedback
+       ↓
+Supervisor
+       ↓
+Quant / Semantic Retriever / other agent
+       ↓
+New result
+       ↓
+Validator
+
+So:
+
+Validator = Judge, not Solver.
+
+21. Reflection Loop
+
+This gives you the reflection architecture you wanted.
+
+Attempt 1
+Supervisor
+   ↓
+Draft
+   ↓
+Validator
+   ↓
+Score = 60
+
+Validator:
+
+{
+  "pass": false,
+  "score": 60,
+  "critique_reason": "The requested regional comparison is missing and the answer does not establish that only 2024 records were used.",
+  "missing_elements": [
+    "regional comparison",
+    "2024 filter verification"
+  ]
+}
+Retry 1
+
+Supervisor reads the feedback:
+
+Need:
+1. Verify 2024 filter
+2. Calculate regional comparison
+
+It delegates again:
+
+Supervisor
+ ├── Quant → verify 2024
+ └── Quant → regional comparison
+
+Then:
+
+Supervisor
+   ↓
+New Draft
+   ↓
+Validator
+   ↓
+Score = 76
+
+Still fails.
+
+Retry 2
+
+Supervisor attempts another correction.
+
+Supervisor
+   ↓
+New Draft
+   ↓
+Validator
+   ↓
+Score = 91
+
+Now:
+
+PASS
+
+and the result continues to Response Formatter.
+
+22. Circuit Breaker
+
+This is essential for production.
+
+You do not want:
+
+Supervisor → Validator → Supervisor → Validator
+→ Supervisor → Validator → ...
+
+running forever.
+
+So V1 should enforce:
+
+Initial validation
++
+Maximum 2 correction retries
+
+Therefore:
+
+Maximum validation cycles = 3
+
+Example:
+
+Attempt 1 → FAIL
+Retry 1   → FAIL
+Retry 2   → FAIL
+              ↓
+        Circuit Breaker
+23. What Happens When the Circuit Breaker Trips?
+
+The system should not pretend the answer is correct.
+
+Instead:
+
+Best available result
+        ↓
+Response Formatter
+        ↓
+User
+
+with an explicit warning.
+
+Something conceptually like:
+
+"I was only able to partially complete this analysis because [specific validation issue]."
+
+The important thing is that the user sees the limitation rather than receiving a falsely confident answer.
+
+The system should also record:
+
+validation_status = failed_after_retries
+
+in the execution logs.
+
+24. Should the Whiteboard Be Updated on Failure?
+
+Yes, but with an important architectural distinction.
+
+The Validator does not write the Whiteboard.
+
+Remember your finalized rule:
+
+Analytical State is exclusively updated by the Supervisor.
+
+Therefore:
+
+Validator
+   ↓
+critique
+   ↓
+Supervisor
+   ↓
+updates Whiteboard
+
+For example:
+
+{
+  "pending_questions": [
+    "Verify 2024 filtering",
+    "Calculate regional comparison"
+  ],
+  "status": "analysis_in_progress"
+}
+
+This maintains your exclusive-writer architecture.
+
+25. Supervisor vs Validation Agent
+
+This distinction should be very clear in your final architecture documentation.
+
+Responsibility	Supervisor	Validation Agent
+Interpret analytical task	✓	Check
+Plan analysis	✓	Check
+Delegate agents	✓	✗
+Execute analysis	Through agents/tools	✗
+Evaluate agent outputs	✓	✗
+Decide task completion	✓	Check
+Judge final draft	Basic/intermediate	Primary
+Detect missing requirements	✓	✓
+Detect unsupported claims	✓	✓
+Recalculate data	Through Quant	✗
+Fix problems	✓	✗
+Update Whiteboard	✓	✗
+User-facing response	✗	✗
+Route to Formatter	✓	Indirectly via pass
+
+This separation is exactly what makes the architecture cleaner.
+
+26. Adversarial Mindset
+
+I strongly agree with your idea that the Validator should have a fundamentally different mindset.
+
+Its system instruction should essentially tell it:
+
+Do not try to make the Supervisor's answer look correct.
+
+Try to find reasons why it is not correct.
+
+The Validator should actively search for:
+
+Missing requirements
+Wrong dataset
+Wrong filters
+Wrong time range
+Wrong calculations
+Unsupported claims
+Missing evidence
+Incorrect interpretation
+Incomplete output
+Incorrect chart
+Ignored user constraints
+Contradictions with established state
+
+But it should still be evidence-based, not arbitrarily hostile.
+
+So:
+
+Adversarial does not mean "fail everything."
+
+It means:
+
+Assume the draft may be wrong and actively attempt to disprove it.
+
+27. Validation Request Architecture
+
+I would formalize the internal call approximately like this:
+
+{
+  "validation_id": "val_123",
+  "user_request": {
+    "original_prompt": "...",
+    "constraints": []
+  },
+  "context": {
+    "global_memory": [],
+    "chat_memory": [],
+    "analytical_state": {}
+  },
+  "draft_result": {},
+  "evidence": [],
+  "agent_results": [],
+  "dataset_references": []
+}
+
+Then the Validator returns only its judge result:
+
+{
+  "pass": false,
+  "score": 72,
+  "critique_reason": "...",
+  "missing_elements": [
+    "...",
+    "..."
+  ]
+}
+
+This clean separation is useful because the Validator's output becomes a deterministic control signal for the Supervisor.
+
+28. Validation Flow
+
+The finalized V1 flow should look like:
+
+                    ┌─────────────────────┐
+                    │      Supervisor     │
+                    │                     │
+                    │ Analytical Planning │
+                    │ Delegation          │
+                    │ Execution            │
+                    └──────────┬──────────┘
+                               │
+                               │ Draft Result
+                               ↓
+                    ┌─────────────────────┐
+                    │ Validation Agent    │
+                    │                     │
+                    │ User Requirements   │
+                    │ Constraints         │
+                    │ Evidence            │
+                    │ Data References     │
+                    │ Analytical State    │
+                    │ Memory Context      │
+                    └──────────┬──────────┘
+                               │
+                         Structured JSON
+                               │
+                    ┌──────────┴──────────┐
+                    │                     │
+                  PASS                  FAIL
+                    │                     │
+                    ↓                     ↓
+          Response Formatter       Supervisor
+                    │                     │
+                    ↓                Correction
+                  User                     │
+                                          ↓
+                                   More Execution
+                                          │
+                                          ↓
+                                     Validator
+29. Logging
+
+Every validation cycle should be logged.
+
+For example:
+
+{
+  "validation_id": "val_123",
+  "execution_id": "exec_456",
+  "attempt": 2,
+  "score": 76,
+  "pass": false,
+  "critique_reason": "...",
+  "missing_elements": ["..."],
+  "timestamp": "...",
+  "duration_ms": 4210
+}
+
+This gives you an audit trail for:
+
+debugging
+quality analysis
+production monitoring
+identifying recurring failure patterns
+measuring agent performance
+understanding why a response was delivered with a warning
+30. One Important Production Addition
+
+I would add one more concept to the Validator:
+
+Validation severity
+
+Your current schema is intentionally small, so you don't necessarily need to expose this in V1.
+
+Internally, however, it is useful to distinguish:
+
+Minor
+Major
+Critical
+
+For example:
+
+Minor:
+Formatting preference not followed.
+
+Major:
+One requested analysis missing.
+
+Critical:
+Wrong dataset
+Wrong year
+Unsupported numerical result
+
+A critical failure should always force another Supervisor cycle if retry capacity remains.
+
+This also prevents the score from hiding an important error.
+
+You can keep the user-facing JSON exactly as you specified and potentially add severity later if needed.
+
+31. Final Responsibility Definition
+
+I would now define Agent 8 like this:
+
+The Validation Agent is an independent, adversarial quality-control agent responsible for evaluating whether the Supervisor's analytical result satisfies the user's original request, constraints, relevant memory preferences, analytical state, and available evidence. It produces a structured validation judgment containing a pass/fail decision, confidence score, concise critique, and missing elements. It does not perform corrective analysis, modify analytical state, orchestrate agents, or generate the final user response. When validation fails, its structured feedback is returned to the Supervisor, which determines and executes the corrective work. A bounded reflection loop with a maximum of two retries prevents infinite execution.
+
+So the key architecture is:
+
+Supervisor = Solver / Orchestrator
+Validation Agent = Judge
+Response Formatter = Presenter
+
+That separation is strong enough for a production-oriented V1.

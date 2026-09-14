@@ -1,0 +1,615 @@
+Agent 3 — Analytical State JSON Object
+
+Since we have decided that Analytical State is not an agent, we should define it as a core application-level data structure that the Supervisor uses as its transactional analytical whiteboard.
+
+The key idea is:
+
+Analytical State contains only the important, currently active state of the analysis. It is not a transcript, memory store, dataset store, or RAG database.
+
+3.1 Purpose
+
+The Analytical State exists so that the Supervisor does not have to reconstruct the current analytical situation from the entire conversation every time it makes a decision.
+
+For example, instead of repeatedly reading:
+
+User said X
+Then selected Dataset A
+Then applied filter B
+Then Quant found C
+Then another agent verified D
+...
+
+the Supervisor can access:
+
+{
+  "current_goal": "...",
+  "active_datasets": ["..."],
+  "applied_filters": ["..."],
+  "established_facts": ["..."],
+  "status": "..."
+}
+
+So it acts as the current working state of the analytical task.
+
+3.2 Where It Lives
+
+The Analytical State is stored in standard application memory/storage, not in the LLM's context and not in the vector database.
+
+Conceptually:
+
+Chat
+│
+├── Conversation History
+├── Chat Memory
+├── Datasets
+├── Analytical Knowledge
+│
+└── Analytical State
+       │
+       └── Typed JSON Object
+
+It belongs to the current chat.
+
+Therefore:
+
+Chat A
+ └── Analytical State A
+
+Chat B
+ └── Analytical State B
+
+The state does not automatically carry over from one chat to another.
+
+3.3 Analytical State Is Temporary
+
+Analytical State represents the active analytical task.
+
+It should not become permanent user memory.
+
+For example:
+
+"The user wants to analyze employee attrition."
+
+may belong to the current Analytical State.
+
+But:
+
+"The user prefers charts to be displayed after the explanation."
+
+may belong in Global Memory if it is an actual persistent preference.
+
+Therefore:
+
+Analytical State
+→ Current analytical work
+
+Global Memory
+→ Persistent user-level information
+3.4 Strictly Typed JSON
+
+The state should have a predefined schema.
+
+It should not be an arbitrary JSON object where agents can add any field they want.
+
+For example:
+
+{
+  "current_goal": "",
+  "active_datasets": [],
+  "applied_filters": [],
+  "established_facts": [],
+  "pending_questions": [],
+  "completed_operations": [],
+  "status": ""
+}
+
+The exact fields can be finalized later, but the important architectural decision is:
+
+The schema is controlled by the application, not dynamically invented by agents.
+
+3.5 Fixed Slot System
+
+The fixed-slot approach prevents Analytical State from becoming another form of uncontrolled context accumulation.
+
+For example:
+
+Analytical State
+│
+├── current_goal
+├── active_datasets
+├── applied_filters
+├── established_facts
+├── completed_operations
+├── pending_questions
+└── status
+
+An agent cannot simply append:
+
+random_new_information_1
+random_new_information_2
+random_new_information_3
+...
+
+This keeps the state compact and predictable.
+
+3.6 Who Can Modify Analytical State?
+
+The Supervisor is the exclusive writer.
+
+No specialized analytical agent should directly modify the state.
+
+The flow is:
+
+Specialized Agent
+      ↓
+Result / Potential State Information
+      ↓
+Supervisor
+      ↓
+Native Tool Call
+      ↓
+Analytical State
+
+This is an important boundary.
+
+For example:
+
+Quant
+ ↓
+"Revenue declined by 18.4%"
+ ↓
+Supervisor evaluates result
+ ↓
+Supervisor decides this is an established fact
+ ↓
+Supervisor updates Analytical State
+
+The Quant agent does not directly write:
+
+"established_facts": [...]
+3.7 Why Only the Supervisor Writes It?
+
+If every agent could modify the state directly, we could get:
+
+Quant → modifies state
+Semantic Retriever → modifies state
+Data Strategist → modifies state
+Validation Agent → modifies state
+Report Agent → modifies state
+
+This creates possible:
+
+Conflicting updates
+Race conditions
+Unclear ownership
+Unexpected state changes
+Difficult debugging
+
+Instead:
+
+             All Agents
+                 │
+                 ▼
+              Results
+                 │
+                 ▼
+            Supervisor
+                 │
+                 ▼
+        State Update Tool
+                 │
+                 ▼
+       Analytical State
+
+The Supervisor therefore acts as the state coordinator.
+
+3.8 Native Tool Calling
+
+The Supervisor should update Analytical State through a native tool interface.
+
+Conceptually:
+
+Supervisor
+    ↓
+update_analytical_state(...)
+    ↓
+Application
+    ↓
+Validate update
+    ↓
+Write JSON state
+
+The Supervisor should not directly manipulate the storage/database implementation.
+
+This maintains separation between:
+
+Reasoning
+
+and:
+
+State persistence
+3.9 State Update Validation
+
+Because the state has a strict schema, the application can validate every update.
+
+For example:
+
+Supervisor
+    ↓
+State Update
+    ↓
+Schema Validation
+    │
+    ├── Valid → Commit
+    │
+    └── Invalid → Reject / Error
+
+This protects the state from malformed updates.
+
+For example, if:
+
+{
+  "status": 12345
+}
+
+is invalid because status must be a predefined string/enum, the update should not be committed.
+
+3.10 Example Analytical State
+
+A simple active analysis might look like:
+
+{
+  "current_goal": "Analyze monthly revenue trends",
+  "active_datasets": [
+    "sales_dataset_001"
+  ],
+  "applied_filters": [
+    {
+      "column": "region",
+      "operator": "equals",
+      "value": "North"
+    }
+  ],
+  "established_facts": [
+    {
+      "fact": "Revenue increased from January to March",
+      "source": "quant_result_102"
+    }
+  ],
+  "pending_questions": [],
+  "completed_operations": [
+    "filtered_region",
+    "calculated_monthly_revenue"
+  ],
+  "status": "analysis_in_progress"
+}
+
+This is enough for the Supervisor to understand the current analytical situation without carrying the entire execution history in its context.
+
+3.11 Dataset References
+
+Analytical State should reference datasets, rather than embedding the actual dataset.
+
+Bad:
+
+{
+  "dataset": {
+    "rows": [
+      "... thousands of rows ..."
+    ]
+  }
+}
+
+Good:
+
+{
+  "active_datasets": [
+    "dataset_123"
+  ]
+}
+
+The Supervisor can then use the appropriate dataset/data-object tools to access the actual information.
+
+This prevents massive context growth.
+
+3.12 Data Object References
+
+The same principle applies to individual analytical objects.
+
+For example:
+
+{
+  "active_data_objects": [
+    "dataset_123.sheet_1",
+    "dataset_123.sheet_3"
+  ]
+}
+
+The state contains references, not duplicated data.
+
+3.13 Applied Filters
+
+The state should retain currently active filters because they affect subsequent operations.
+
+For example:
+
+{
+  "applied_filters": [
+    {
+      "column": "department",
+      "operator": "equals",
+      "value": "Engineering"
+    },
+    {
+      "column": "year",
+      "operator": "equals",
+      "value": 2025
+    }
+  ]
+}
+
+This ensures subsequent agents understand the analytical scope.
+
+3.14 Established Facts
+
+Established Facts contain important conclusions that have been accepted into the current analytical state.
+
+For example:
+
+{
+  "established_facts": [
+    {
+      "fact": "Engineering has the highest average salary",
+      "source": "quant_result_123"
+    }
+  ]
+}
+
+The actual evidence/provenance should remain linked to the relevant execution result rather than being dumped entirely into the state.
+
+3.15 Pending Questions
+
+The state can contain unresolved analytical questions.
+
+For example:
+
+{
+  "pending_questions": [
+    "Why did revenue decrease in Q3?"
+  ]
+}
+
+This helps the Supervisor understand what work remains.
+
+3.16 Completed Operations
+
+The state can track important operations that have already been completed.
+
+For example:
+
+{
+  "completed_operations": [
+    "dataset_validation",
+    "date_filter_applied",
+    "monthly_aggregation",
+    "trend_calculation"
+  ]
+}
+
+This helps avoid unnecessarily repeating work.
+
+However, detailed execution history belongs in the execution logs, not Analytical State.
+
+That distinction is important:
+
+Analytical State
+→ Current important state
+
+Execution Logs
+→ Complete historical execution record
+3.17 Status
+
+The state should contain a controlled status.
+
+For example:
+
+pending
+planning
+analysis_in_progress
+awaiting_user
+validation
+completed
+failed
+
+The exact enum can be finalized later.
+
+This allows the application to understand the current workflow state.
+
+3.18 Analytical State vs Chat Memory
+
+These should remain separate.
+
+Chat Memory
+"What important things happened in this conversation?"
+Analytical State
+"What is the current state of the analysis?"
+
+Example:
+
+Chat Memory:
+User is analyzing the company's sales performance.
+They previously asked to compare regions.
+
+Analytical State:
+Current goal = regional revenue comparison
+Active dataset = sales_2025
+Filter = year 2025
+Completed operation = regional aggregation
+3.19 Analytical State vs Global Memory
+
+Similarly:
+
+Global Memory
+
+Long-term information across chats.
+
+User prefers concise analytical summaries.
+Analytical State
+
+Current task information.
+
+Current goal = compare regional revenue.
+
+Global Memory persists across chats.
+
+Analytical State belongs to the current analytical workspace/chat.
+
+3.20 Analytical State vs RAG
+
+RAG should not be used as the Analytical State.
+
+For example, this should not happen:
+
+Supervisor
+ ↓
+Vector Database
+ ↓
+"Find what the current goal is"
+
+Instead:
+
+Supervisor
+ ↓
+Analytical State
+ ↓
+current_goal
+
+RAG is for retrieval.
+
+Analytical State is structured state.
+
+3.21 Concurrency Consideration
+
+Because multiple operations may occur during an analytical workflow, state updates should be handled transactionally.
+
+Conceptually:
+
+Read State
+    ↓
+Validate Proposed Update
+    ↓
+Apply Update
+    ↓
+Commit
+
+The exact concurrency implementation can be decided later.
+
+The important architectural requirement is that the system should avoid silently losing a state update when multiple operations happen close together.
+
+3.22 State Update Example
+
+Suppose the current state is:
+
+{
+  "current_goal": "Compare sales by region",
+  "active_datasets": ["sales_2025"],
+  "applied_filters": [],
+  "established_facts": [],
+  "status": "analysis_in_progress"
+}
+
+The Quant agent returns:
+
+North: ₹10M
+South: ₹7M
+West: ₹12M
+East: ₹8M
+
+The Supervisor evaluates the result and decides that the aggregation is complete.
+
+It then performs:
+
+Supervisor
+    ↓
+update_analytical_state
+    ↓
+established_facts +=
+"West has the highest sales"
+    ↓
+completed_operations +=
+"regional_sales_aggregation"
+
+The state becomes:
+
+{
+  "current_goal": "Compare sales by region",
+  "active_datasets": ["sales_2025"],
+  "applied_filters": [],
+  "established_facts": [
+    "West has the highest sales"
+  ],
+  "completed_operations": [
+    "regional_sales_aggregation"
+  ],
+  "status": "analysis_in_progress"
+}
+3.23 State Should Remain Small
+
+The Analytical State is intentionally not a detailed historical record.
+
+It should contain only information that helps the Supervisor make its next decisions.
+
+Detailed information belongs elsewhere:
+
+Raw data
+      → Dataset Storage
+
+Structural information
+      → Metadata
+
+Long-term user information
+      → Global Memory
+
+Important conversation context
+      → Chat Memory
+
+Current analytical state
+      → Analytical State
+
+Semantic document information
+      → RAG
+
+Complete execution history
+      → Execution Logs
+
+Agent results/evidence
+      → Execution Result / Analytical Knowledge
+
+This separation is critical for keeping the system production-grade.
+
+3.24 Final Responsibility Boundary
+
+The finalized responsibility is:
+
+Analytical State is a strictly typed, chat-scoped JSON object maintained in standard application storage and used as the transactional whiteboard for the current analytical task. The Supervisor is its exclusive writer through native tool calling, while other agents provide results that the Supervisor may choose to commit into the state.
+
+The Analytical State therefore becomes:
+
+                    SUPERVISOR
+                        │
+                 ┌──────┴──────┐
+                 │             │
+              READ           WRITE
+                 │             │
+                 └──────┬──────┘
+                        ▼
+              Analytical State
+                    JSON
+                 /    |    \
+                /     |     \
+               ▼      ▼      ▼
+            Goal   Filters   Facts
+                     │
+                     ▼
+                Current Work
+Agent 3 is therefore finalized as a non-agent system component.

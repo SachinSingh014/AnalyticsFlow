@@ -1,0 +1,759 @@
+Agent 5 — Data Strategist Agent
+
+The Data Strategist Agent is a specialized reasoning agent whose primary purpose is to help the Supervisor determine what meaningful analytical operations can be performed on the available data.
+
+It does not perform the actual analysis.
+
+Its job is to answer:
+
+"Given the available data and its structure/content, what analyses would be appropriate and useful?"
+
+This agent is especially important in the case where the user uploads data but does not provide an analytical question.
+
+5.1 Purpose
+
+The Data Strategist acts as the system's analytical planning advisor.
+
+Dataset
+   ↓
+Metadata / Data Objects
+   ↓
+Data Strategist
+   ↓
+Possible Analytical Operations
+   ↓
+Supervisor
+
+The Supervisor then decides which of those recommendations are actually relevant to the user's situation.
+
+The Data Strategist should therefore focus on analytical possibilities, while the Supervisor remains responsible for orchestration and final decisions.
+
+5.2 Primary Use Case
+
+The most important use case is:
+
+User uploads document(s)
+        ↓
+No analytical prompt
+        ↓
+Interaction Agent
+        ↓
+Supervisor
+        ↓
+Data Strategist
+        ↓
+Possible analyses
+        ↓
+Supervisor
+        ↓
+Recommendations to User
+
+For example, if a dataset contains:
+
+Employee ID
+Department
+Joining Date
+Salary
+Performance Score
+Attrition
+
+the Data Strategist might identify possible operations such as:
+
+1. Department-wise salary analysis
+2. Attrition rate analysis
+3. Performance distribution
+4. Salary vs performance relationship
+5. Joining/attrition trends
+6. Department-level comparisons
+
+It does not execute these analyses.
+
+5.3 Data Strategist Input
+
+The Data Strategist should receive relevant dataset information, rather than the entire raw dataset by default.
+
+Its input can include:
+
+Dataset metadata
+Dataset type
+Available data objects
+Table/schema information
+Column names
+Data types
+Relationships between tables/sheets
+Relevant document structure
+Relevant Analytical State
+User's analytical objective, if one exists
+Relevant Global Memory, when appropriate
+Relevant retrieved information when required
+
+Conceptually:
+
+                 Supervisor
+                     │
+                     ▼
+             Data Strategist
+                     │
+          ┌──────────┼──────────┐
+          ▼          ▼          ▼
+       Metadata   Data Objects  Context
+          │          │          │
+          └──────────┼──────────┘
+                     ▼
+             Analysis Strategy
+5.4 It Should Not Automatically Receive Everything
+
+The Data Strategist should not receive:
+
+Entire conversation history
+Entire Global Memory
+Entire dataset unnecessarily
+All execution logs
+Unrelated RAG content
+Every previous agent result
+
+The Supervisor should provide the context necessary for the specific strategic decision.
+
+This follows the same context-management principle used throughout the architecture.
+
+5.5 Types of Recommendations
+
+The Data Strategist can recommend different categories of analysis.
+
+Descriptive Analysis
+
+Understanding what is present in the data.
+
+Examples:
+
+Counts
+Averages
+Medians
+Distributions
+Frequencies
+Minimum/maximum values
+Comparative Analysis
+
+Comparing groups or categories.
+
+Examples:
+
+Department comparisons
+Region comparisons
+Product comparisons
+Year-over-year comparisons
+Trend Analysis
+
+Understanding changes over time.
+
+Examples:
+
+Monthly trends
+Quarterly trends
+Yearly trends
+Growth/decline patterns
+Relationship Analysis
+
+Understanding relationships between variables.
+
+Examples:
+
+Correlation
+Variable relationships
+Group relationships
+Statistical Analysis
+
+Where appropriate:
+
+Statistical tests
+Significance analysis
+Regression
+Confidence intervals
+Other statistical methods
+Anomaly Analysis
+
+Finding unusual observations.
+
+Examples:
+
+Outliers
+Unexpected changes
+Unusual categories
+Abnormal trends
+
+The agent should recommend an operation only when the available data supports it.
+
+5.6 Data-Aware Recommendations
+
+The Data Strategist should not produce generic suggestions simply because they are common analytical techniques.
+
+It must consider the actual data.
+
+For example:
+
+Dataset:
+Name
+Age
+Department
+Salary
+Joining Date
+
+A recommendation such as:
+
+"Perform sentiment analysis"
+
+would make no sense unless relevant textual information exists.
+
+Therefore:
+
+Recommendations must be grounded in the available dataset structure and content.
+
+5.7 Dataset Type Matters
+
+Different datasets naturally support different analysis strategies.
+
+For example:
+
+Structured Numerical Dataset
+        ↓
+Quantitative / Statistical Analysis
+
+while:
+
+Unstructured Document
+        ↓
+Semantic / Qualitative Analysis
+
+and:
+
+Mixed Dataset
+        ↓
+Structured Analysis + Semantic Analysis
+
+The Data Strategist should identify the appropriate analytical direction.
+
+5.8 Structured Data
+
+For structured datasets such as Excel tables, the Data Strategist can reason about:
+
+Columns
+Data types
+Measures
+Dimensions
+Time fields
+Categorical fields
+Relationships
+Aggregations
+Statistical opportunities
+
+For example:
+
+Sales Dataset
+
+Date
+Product
+Region
+Quantity
+Revenue
+
+Possible recommendations:
+
+- Revenue by region
+- Revenue trend over time
+- Product performance
+- Quantity vs revenue
+- Regional growth comparison
+5.9 Unstructured Data
+
+For Word/PDF documents, the Data Strategist can consider:
+
+Document structure
+Tables
+Text sections
+Topics
+Entities
+Repeated information
+Qualitative patterns
+Potential questions that can be answered from the document
+
+For example:
+
+Policy Document
+       ↓
+Possible operations:
+- Extract key policies
+- Compare sections
+- Identify requirements
+- Summarize specific topics
+- Find relevant clauses
+
+These would typically be executed later by the Semantic Retriever.
+
+5.10 Mixed Data
+
+A document may contain both structured and unstructured information.
+
+The Data Strategist should be able to recommend a hybrid approach.
+
+For example:
+
+PDF
+│
+├── Tables
+│      ↓
+│    Quant
+│
+└── Text
+       ↓
+     Semantic Retriever
+
+The Supervisor then coordinates both agents.
+
+5.11 Relationship With Global Memory
+
+The Data Strategist itself should not own Global Memory.
+
+The Supervisor can provide relevant Global Memory when historical user preferences or previous analytical behavior are useful.
+
+For example:
+
+Supervisor
+    ↓
+Relevant Global Memory
+    ↓
+Data Strategist
+    ↓
+Analysis Recommendations
+
+However, the recommendation process should remain grounded in the current dataset.
+
+5.12 Global Memory + Data Strategist + Web Search
+
+Your finalized architecture gives us an important three-part recommendation mechanism.
+
+                    Supervisor
+                        │
+              ┌─────────┴─────────┐
+              ▼                   ▼
+       Global Memory         Current Dataset
+              │                   │
+              └─────────┬─────────┘
+                        ▼
+                 Data Strategist
+                        │
+                  Need external
+                   knowledge?
+                        │
+                       YES
+                        ▼
+                   Web Search
+                        │
+                        ▼
+                Refined Strategy
+                        │
+                        ▼
+                   Supervisor
+
+The roles are different:
+
+Global Memory
+
+Answers:
+
+"What has been useful to this user before?"
+
+Current Dataset
+
+Answers:
+
+"What is actually possible with this data?"
+
+Web Search
+
+Answers:
+
+"What external analytical knowledge may help determine suitable approaches?"
+
+Data Strategist
+
+Answers:
+
+"Given all of this, what analytical operations make sense?"
+
+Supervisor
+
+Answers:
+
+"Which of these should actually be executed?"
+
+5.13 Web Search Should Not Automatically Override Dataset Evidence
+
+Web Search provides external knowledge.
+
+It should not cause the Data Strategist to recommend an analysis that the dataset cannot support.
+
+For example:
+
+Web Search:
+"Regression is useful for predicting X."
+
+Dataset:
+No suitable target variable.
+No relevant predictors.
+
+        ↓
+
+Data Strategist
+
+        ↓
+
+Do NOT recommend regression merely because
+Web Search mentioned it.
+
+The current dataset remains the primary constraint.
+
+5.14 Data Strategist Does Not Execute Analysis
+
+This boundary is critical.
+
+The Data Strategist says:
+
+"Calculate average revenue by region."
+
+The Quant executes it:
+
+Data Strategist
+      ↓
+Recommendation
+      ↓
+Supervisor
+      ↓
+Quant
+      ↓
+Actual calculation
+
+The Data Strategist therefore does not:
+
+Write Python for the final calculation
+Execute SQL
+Perform statistical calculations
+Generate charts
+Retrieve document chunks for the final answer
+
+Those responsibilities belong to other components.
+
+5.15 Data Strategist and Supervisor Boundary
+
+This is the most important distinction between the two.
+
+Data Strategist
+
+Advises what could be done.
+
+Supervisor
+
+Decides what will be done.
+
+Data Strategist
+      ↓
+Possible Operations
+      ↓
+Supervisor
+      ↓
+Select Operations
+      ↓
+Specialized Agents
+
+The Data Strategist should not become a second Supervisor.
+
+5.16 Example: No-Prompt Upload
+
+Suppose the user uploads:
+
+sales.xlsx
+
+and sends no text.
+
+Step 1 — Interaction Agent
+
+Identifies:
+
+Document uploaded
+No analytical instruction
+
+and informs the Supervisor.
+
+Step 2 — Supervisor
+
+Checks relevant Global Memory.
+
+Previous relevant analysis found?
+
+If useful previous analytical behavior exists, it is provided as context.
+
+Step 3 — Data Strategist
+
+Receives:
+
+Dataset Metadata
++
+Data Objects
++
+Relevant Context
++
+Relevant Historical Information
+
+and identifies possible analyses.
+
+Step 4 — Web Search if necessary
+
+If external knowledge would improve the recommendations, Web Search can be used.
+
+Step 5 — Supervisor
+
+Evaluates the suggestions.
+
+Step 6 — User
+
+Receives something like:
+
+"I can perform several useful analyses on this dataset:
+
+1. Revenue trends over time
+2. Sales by region
+3. Product performance
+4. Regional growth comparison
+5. Identification of unusual sales patterns
+
+Which would you like me to perform?"
+
+The final wording is handled by the Response Formatter.
+
+5.17 Example: User Already Gives a Clear Question
+
+Suppose the user says:
+
+"Compare revenue between North and South."
+
+The Data Strategist may not need to be called.
+
+The Supervisor can simply:
+
+Interaction Agent
+       ↓
+Structured Intent
+       ↓
+Supervisor
+       ↓
+Clear analytical objective
+       ↓
+Quant
+
+This is important for efficiency.
+
+The Data Strategist is not mandatory for every analytical request.
+
+It is primarily useful when:
+
+The user does not know what analysis to perform
+The request is broad
+The Supervisor needs strategic analytical guidance
+The dataset is complex
+Multiple analytical approaches are possible
+5.18 Example: Broad User Request
+
+If the user says:
+
+"Analyze this data."
+
+The Interaction Agent can classify this as a valid analytical request, but the objective is broad.
+
+The Supervisor can then use:
+
+Supervisor
+   ↓
+Data Strategist
+   ↓
+Possible analysis plan
+   ↓
+Supervisor
+   ↓
+Select appropriate analyses
+
+This prevents the Supervisor from arbitrarily choosing an analysis without considering the data.
+
+5.19 Recommended Structured Output
+
+The Data Strategist should return structured information rather than only natural-language prose.
+
+A conceptual structure could be:
+
+{
+  "dataset_assessment": {
+    "type": "structured_tabular",
+    "summary": "Sales dataset containing time, product, region and revenue information"
+  },
+  "recommended_operations": [
+    {
+      "operation": "Revenue trend analysis",
+      "reason": "The dataset contains a time dimension and revenue measure",
+      "priority": "high",
+      "required_data": [
+        "date",
+        "revenue"
+      ]
+    },
+    {
+      "operation": "Regional revenue comparison",
+      "reason": "The dataset contains region and revenue fields",
+      "priority": "high",
+      "required_data": [
+        "region",
+        "revenue"
+      ]
+    }
+  ]
+}
+
+The exact schema will be finalized later.
+
+The important requirement is that recommendations should be machine-readable and explainable.
+
+5.20 Recommendation Quality
+
+Every recommendation should ideally contain a reason.
+
+Instead of:
+
+"Do correlation analysis."
+
+it should provide:
+
+"Correlation analysis is potentially useful because
+the dataset contains numerical variables X and Y."
+
+This gives the Supervisor evidence for deciding whether to accept the recommendation.
+
+5.21 Priority
+
+Recommendations can eventually have priorities such as:
+
+High
+Medium
+Low
+
+For example:
+
+High:
+Revenue trend analysis
+
+Medium:
+Regional comparison
+
+Low:
+Advanced statistical modeling
+
+The Supervisor can use these priorities when constructing the final recommendations.
+
+5.22 Multiple Analytical Paths
+
+The Data Strategist can identify that a question may have multiple valid approaches.
+
+For example:
+
+Question:
+"Why did revenue decrease?"
+
+Possible approaches:
+
+1. Time-series comparison
+2. Region-level decomposition
+3. Product-level decomposition
+4. Statistical relationship analysis
+
+The Supervisor can then determine which path is appropriate.
+
+This makes the Data Strategist a strategy advisor, rather than a simple list generator.
+
+5.23 Interaction With Quant
+
+The relationship is:
+
+Data Strategist
+      ↓
+What should be analyzed?
+      ↓
+Supervisor
+      ↓
+Quant
+      ↓
+How should the actual structured analysis be executed?
+
+The Quant owns actual numerical computation.
+
+5.24 Interaction With Semantic Retriever
+
+Similarly:
+
+Data Strategist
+      ↓
+Potential qualitative/document analysis
+      ↓
+Supervisor
+      ↓
+Semantic Retriever
+      ↓
+Retrieve and analyze relevant text
+
+The Data Strategist identifies the opportunity; the Semantic Retriever performs it.
+
+5.25 Failure Handling
+
+If the Data Strategist cannot determine useful operations, it should return a structured failure or insufficient-information result.
+
+For example:
+
+{
+  "status": "insufficient_information",
+  "reason": "The dataset structure does not provide enough information to recommend meaningful analyses."
+}
+
+The Supervisor can then decide whether to:
+
+Inspect additional metadata
+Use Web Search
+Ask the user for clarification
+Proceed with a limited recommendation
+Stop the workflow
+5.26 Final Responsibility Boundary
+
+The finalized responsibility of Agent 5 is:
+
+The Data Strategist Agent is a specialized analytical planning advisor that examines the available dataset structure, content characteristics, relevant context, and optionally external analytical knowledge to identify meaningful analytical operations that could be performed. It does not execute those operations; it provides structured recommendations to the Supervisor, who decides which analyses should actually be performed.
+
+The architecture is:
+
+                 DATASET
+                    │
+                    ▼
+             Dataset Metadata
+                    │
+                    ▼
+             Data Strategist
+              /     |      \
+             /      |       \
+            ▼       ▼        ▼
+      Data Structure Memory  Web Search
+            │       │        │
+            └───────┼────────┘
+                    ▼
+          Recommended Analyses
+                    │
+                    ▼
+               SUPERVISOR
+                    │
+              Select / Reject
+                    │
+          ┌─────────┴─────────┐
+          ▼                   ▼
+        QUANT          SEMANTIC RETRIEVER

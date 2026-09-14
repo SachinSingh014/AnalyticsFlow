@@ -136,7 +136,7 @@ Instead of talking to a Chart Agent, the Supervisor simply calls a native tool. 
     it will check whether the response is correct or not.
     if the response is not correct then it will pass the response to the supervisor agent and ask him to correct it.
     if the data is found correct it will also the tell the response formatter agent to give the response to the user in a proper format.
-    (This is a proven, highly effective design pattern known in AI architecture as LLM-as-a-Judge with a Reflection Loop.
+    ( This is a proven, highly effective design pattern known in AI architecture as LLM-as-a-Judge with a Reflection Loop.
     By positioning the Validation Agent as a strict gatekeeper that only evaluates the Supervisor's final draft against the user's constraints, you create a powerful "control surface" that prevents hallucinated or incomplete data from reaching the user.
     However, implementing a self-correction loop introduces the risk of infinite loops and latency spikes.
     To make this work in production, you must enforce strict engineering boundaries around the Validation Agent.
@@ -168,6 +168,7 @@ Instead of talking to a Chart Agent, the Supervisor simply calls a native tool. 
                 Routing:
                     If score >= 80 -> Supervisor passes data to the Response Formatter (Agent 9).
                     If score < 80 -> Supervisor reads critique_reason, updates the Analytical State, and queries the Code Executor again to fix the gaps.
+    )
 9.RESPONSE FORMATTER AGENT -
     this agent is mainly responsible for the info giving the supervisor agent let it be info and chart and format it according to how userr likes it as stored in the global memory if not then use the default format.
 10.The Code Executor (The Quant) -

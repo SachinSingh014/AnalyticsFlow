@@ -1,0 +1,139 @@
+Here are the exact tools you need to build for Agent 10 and Agent 11.
+
+Agent 10: The Code Executor (The Quant)
+This agent's context window will already contain the Dataset Metadata (the column names and data types). It does not need a tool to "read" the schema. It only needs tools to execute the math.
+
+You need to build two specific tools for this agent:
+
+1. execute_python_script
+
+Purpose: Handles Excel, CSVs, and statistical modeling.
+
+Parameters: python_code (string).
+
+How you build it: You write a Python function on your backend that takes the LLM's string of code and runs it. Crucial Safety Note: You must run this in a sandbox (like a Docker container, or a service like E2B or Docker-py). You never run LLM-generated Python directly on your main server.
+
+What it returns: The tool captures standard output (stdout) or errors (stderr) and returns them as a string to the agent. If the script prints Total Revenue: $50,000, the agent reads that and passes it to the Supervisor.
+
+2. execute_sql_query
+
+Purpose: Handles large relational databases.
+
+Parameters: sql_query (string).
+
+How you build it: A simple Python function using SQLAlchemy or psycopg2 that connects to a read-only database user. It takes the agent's SQL string, runs it against the database, and converts the resulting rows into a JSON string.
+
+What it returns: E.g., [{"department": "HR", "avg_salary": 90000}]. If the SQL is invalid, the tool catches the database error and returns it, allowing the agent to fix its own syntax and try again.
+
+Agent 11: The Semantic Retriever (The Qualitative Analyst)
+This agent does not write Python. It is an expert researcher navigating unstructured text. To make it highly effective, it needs a "search" tool and a "reading" tool.
+
+1. search_vector_database
+
+Purpose: The standard RAG (Retrieval-Augmented Generation) tool to find relevant paragraphs across hundreds of documents.
+
+Parameters: semantic_query (string - e.g., "employee remote work policy"), document_ids (list of strings - to restrict the search to specific files).
+
+How you build it: A Python function that takes the query, embeds it into a vector, and queries your vector database (like Pinecone, Milvus, or FAISS).
+
+What it returns: The top 5 most relevant text chunks, along with their metadata (Document Name, Page Number).
+
+2. read_specific_page
+
+Purpose: This is the secret weapon for advanced RAG. Vector search often returns a chunk that cuts off mid-sentence. The agent needs to be able to "turn the page" to read the rest.
+
+Parameters: document_id (string), page_number (integer).
+
+How you build it: A function that looks up the exact text of a specific page from your parsed document storage.
+
+What it returns: The full text of that specific page.
+
+How to Build Them in Code
+Whether you are using LangChain, LlamaIndex, or raw OpenAI/Gemini SDKs, tools are simply standard Python functions wrapped in a specific JSON schema. The LLM provider reads the schema, understands what the tool does, and outputs the JSON required to trigger your Python function.
+
+Want to see the Python code for a sandboxed execution tool?
+
+Yes
+
+
+No, absolutely do not convert Word, PDF, or Excel files into a SQL database. Doing that would be a massive operational headache and completely unnecessary.
+
+Your files never need a full SQL database server (like PostgreSQL or MySQL) running in the background. Here is what actually happens to each file format and why it is much simpler than it sounds.
+
+How Each File is Actually Handled
+Uploaded Files
+│
+├── Word (.docx) & PDF (.pdf)  ──► Extracted as plain text ──► Vector Index (FAISS/Chroma)
+│                                                                (Agent 11 uses Semantic Search)
+│
+└── Excel (.xlsx / .csv)       ──► Read directly on disk  ──► In-memory query (Pandas or DuckDB)
+                                                                 (Agent 10 calculates math)
+1. Word and PDF Documents (Zero SQL Involved)
+You never convert prose or policies into database tables.
+
+When a user uploads a PDF or Word document, your backend runs a 5-line parsing script (using libraries like pypdf, pymupdf, or python-docx) to pull out raw text.
+
+That text is chopped into chunks, converted into vectors, and saved in a lightweight vector index (like ChromaDB or FAISS).
+
+Agent 11 (Semantic Retriever) just runs semantic similarity search over those text chunks. No SQL queries, no tables, and no databases.
+
+2. Excel Files (How Math is Done Without a Database)
+You do not need to create a database schema or import tables. You have two very simple options for Excel:
+
+Option A: In-Memory Pandas (The Standard Way)
+You don't need a database because Python’s pandas library is an in-memory database.
+When an Excel file is uploaded, it sits in a local folder. When Agent 10 runs code, it simply starts with:
+
+Python
+import pandas as pd
+df = pd.read_excel("uploaded_file.xlsx")
+result = df.groupby("Department")["Salary"].mean()
+print(result)
+Pandas handles all filtering, aggregation, and math directly in RAM in milliseconds.
+
+Option B: DuckDB (The Shortcut if you prefer SQL)
+If you want Agent 10 to write SQL instead of Python because SQL is easier to validate, you use DuckDB.
+DuckDB is an in-process SQL engine (like SQLite, but designed for analytics). It can query an Excel or CSV file directly on disk without any database server:
+
+Python
+import duckdb
+# Directly query an Excel or CSV file as if it were a SQL table:
+result = duckdb.query("SELECT Department, AVG(Salary) FROM 'uploaded_file.csv' GROUP BY Department").df()
+There is no database setup, no connection strings, and no schema migrations. DuckDB runs locally in your Python process.
+
+Is execute_python_script Complicated to Build?
+It sounds intimidating, but at its core, the tool is literally a small Python function on your backend that runs code and captures the output:
+
+Python
+import subprocess
+import sys
+
+def execute_python_script(code: str) -> str:
+    """Executes code generated by Agent 10 and returns stdout."""
+    try:
+        # Run the script in a separate sub-process with a timeout
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            timeout=15  # Prevents infinite loops
+        )
+        if result.returncode != 0:
+            return f"Execution Error: {result.stderr}"
+        return result.stdout
+    except subprocess.TimeoutExpired:
+        return "Error: Execution timed out after 15 seconds."
+(Note: In local development, subprocess is fine. When deploying to production where random users upload files, you simply wrap that runner inside a lightweight Docker container or use an isolated sandbox service like E2B to prevent malicious scripts.)
+
+Your Simplified Setup for V1
+For Word & PDF: Drop them into a local vector store (ChromaDB / FAISS) and let Agent 11 search the text.
+
+For Excel: Save the .xlsx file in a temporary directory and let Agent 10 run simple Pandas scripts or DuckDB queries against it.
+
+Drop execute_sql_query: If you aren't connecting to enterprise SQL databases like PostgreSQL, you don't even need a separate SQL tool. Agent 10 only needs one tool: execute_python_script. Pandas will handle all Excel spreadsheets effortlessly.
+
+execute_python_script(code): The ultimate Swiss Army knife. Used by the Code Executor to handle Excel, CSVs, filtering, math, and statistical modeling.
+
+search_vector_database(query): The core RAG tool. Used by the Semantic Retriever to find relevant paragraphs in unstructured PDFs or Word docs.
+
+read_document_page(doc_id, page_number): A critical backup tool for the Semantic Retriever. If the vector search returns a chunk that cuts off mid-sentence, the agent uses this tool to read the whole page for full context.

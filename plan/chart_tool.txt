@@ -1,0 +1,433 @@
+Component 6 — Generate Chart Tool
+
+We have already decided that there will not be a Chart Agent.
+
+Chart generation is a native internal tool called something like:
+
+generate_chart
+
+The Supervisor decides whether a chart is needed and what chart should be produced. The tool is responsible for actually generating it.
+
+6.1 Purpose
+
+The Generate Chart Tool converts structured analytical results into a chart that can be displayed in the application's chat interface.
+
+Supervisor
+    ↓
+Chart Decision
+    ↓
+generate_chart Tool
+    ↓
+Charting Engine
+    ↓
+Chart Output
+    ↓
+Chat UI
+
+The tool should not make the analytical decision itself.
+
+6.2 Why a Tool Instead of an Agent?
+
+Chart generation is primarily a deterministic execution task.
+
+The Supervisor can decide:
+
+"A bar chart comparing revenue by region would be useful."
+
+There is no need to invoke another LLM agent to make the actual chart.
+
+Instead:
+
+Supervisor
+    ↓
+generate_chart(
+    data,
+    chart_type,
+    configuration
+)
+    ↓
+Python / JavaScript Chart Library
+    ↓
+Chart
+
+This provides:
+
+Lower latency
+Lower token usage
+More predictable results
+Easier debugging
+Better reproducibility
+Less unnecessary LLM reasoning
+6.3 Ownership
+Supervisor owns:
+Whether a chart is required
+Chart purpose
+Chart type
+Data to visualize
+Relevant analytical result
+Appropriate chart configuration
+Generate Chart Tool owns:
+Validating chart input
+Creating the chart
+Executing the charting library
+Returning the generated chart reference/result
+Frontend owns:
+Displaying the chart
+Rendering it in the chat
+User interaction with the chart
+6.4 Basic Flow
+Analytical Result
+       ↓
+Supervisor
+       ↓
+Should visualization be included?
+       │
+      YES
+       ↓
+Select Chart Type
+       ↓
+generate_chart Tool
+       ↓
+Chart Engine
+       ↓
+Chart Reference
+       ↓
+Response Formatter
+       ↓
+Chat UI
+6.5 Example
+
+Suppose Quant returns:
+
+North: 10M
+South: 7M
+East: 8M
+West: 12M
+
+The Supervisor determines:
+
+Visualization:
+- Required: Yes
+- Type: Bar Chart
+- X-axis: Region
+- Y-axis: Revenue
+
+It then calls:
+
+generate_chart
+
+The tool creates the chart and returns a reference.
+
+6.6 Tool Input
+
+The exact schema will be finalized later, but conceptually the tool needs:
+
+{
+  "data": "...",
+  "chart_type": "bar",
+  "x_axis": "region",
+  "y_axis": "revenue",
+  "title": "Revenue by Region",
+  "configuration": {}
+}
+
+The important architectural principle is that the tool receives structured data, not an entire conversational context.
+
+6.7 Data Should Be Referenced Where Possible
+
+The Supervisor should avoid passing massive datasets directly through the LLM context.
+
+Instead, the tool can receive an appropriate dataset/data-object reference or a controlled result dataset.
+
+For example:
+
+Dataset
+  ↓
+Data Object
+  ↓
+Quant Result
+  ↓
+Supervisor
+  ↓
+generate_chart
+
+For a chart, the preferred input should normally be the small result required for visualization, rather than thousands or millions of raw rows.
+
+6.8 Chart Types
+
+The tool should support a defined set of chart types.
+
+For V1, a sensible initial set could include:
+
+Bar
+Line
+Pie / Donut
+Scatter
+Histogram
+Area
+
+However, the final V1 chart-type list should be decided separately when we define the tool specifications.
+
+The Supervisor should only request chart types supported by the tool.
+
+6.9 Supervisor Chooses the Chart
+
+The tool should not independently decide:
+
+"I think this should be a pie chart."
+
+The Supervisor makes the decision.
+
+Supervisor
+    ↓
+"Use a line chart"
+    ↓
+generate_chart
+    ↓
+Generate line chart
+
+This maintains the architectural boundary between:
+
+Reasoning / Decision
+        ↓
+Supervisor
+
+Execution
+        ↓
+Tool
+6.10 Chart Tool Validation
+
+The tool should validate the request before generating the chart.
+
+For example:
+
+generate_chart
+      ↓
+Validate:
+- Chart type supported?
+- Required fields present?
+- Data compatible?
+- X-axis exists?
+- Y-axis exists?
+- Values valid?
+      ↓
+Generate
+
+If the request is invalid, the tool returns an error to the Supervisor.
+
+6.11 Tool Error Handling
+
+The existing tool retry policy applies.
+
+Supervisor
+    ↓
+generate_chart
+    ↓
+Error
+    ↓
+Supervisor receives error
+    ↓
+Retry
+
+Maximum:
+
+2 retries per agent per tool.
+
+In this case, because the Supervisor is calling the tool, the retry policy applies to the Supervisor's tool calls.
+
+After the allowed retries, the broader error-handling system can take over when the failure meets the broader failure conditions we've defined.
+
+6.12 Chart Result
+
+The tool should return a structured result rather than simply returning an unstructured message.
+
+Conceptually:
+
+{
+  "status": "success",
+  "chart_id": "chart_123",
+  "chart_type": "bar",
+  "reference": "..."
+}
+
+The exact schema will be finalized later.
+
+The chart reference can then be passed through the response pipeline.
+
+6.13 Chart Does Not Become an Analytical Finding
+
+The chart is a presentation artifact.
+
+For example:
+
+Finding:
+West has the highest revenue.
+
+Chart:
+Bar chart showing revenue by region.
+
+The chart itself should not be treated as the source of truth for the finding.
+
+The analytical result remains the authoritative source.
+
+6.14 Chart + Validation
+
+The Supervisor should determine whether the final result needs visualization before validation.
+
+A possible flow is:
+
+Quant
+ ↓
+Analytical Result
+ ↓
+Supervisor
+ ↓
+Generate Chart
+ ↓
+Draft Payload
+ ↓
+Validation Agent
+
+The Validation Agent can therefore verify that the final analytical output contains the required visualization if the user requested one or the workflow requires it.
+
+6.15 Chart + Response Formatter
+
+The Response Formatter should receive the completed analytical information and chart reference.
+
+Supervisor
+    ↓
+Validated Analytical Result
+    +
+Chart Reference
+    ↓
+Response Formatter
+    ↓
+Final User Response
+
+The Response Formatter determines the presentation style based on the user's relevant Global Memory or the system's default format.
+
+6.16 Interactive Chart Requirement
+
+For normal analytical visualization, the goal is to provide a real chart in the chat interface rather than treating the chart as a generated explanatory image.
+
+Conceptually:
+
+Generate Chart Tool
+       ↓
+Chart Data / Specification / Reference
+       ↓
+Frontend
+       ↓
+Interactive / Embedded Chart
+
+The exact frontend charting technology can be chosen later.
+
+6.17 Chart Tool Should Be Deterministic
+
+Where possible, chart generation should be deterministic.
+
+Given:
+
+Same data
++
+Same chart type
++
+Same configuration
+
+the tool should produce the same or materially equivalent visualization.
+
+This is another reason not to make chart generation a separate LLM agent.
+
+6.18 Chart Tool Does Not Access Global Memory
+
+The Generate Chart Tool should not independently retrieve Global Memory.
+
+For example, it should not do:
+
+generate_chart
+   ↓
+Global Memory
+   ↓
+"What does the user like?"
+
+Instead:
+
+Supervisor
+   ↓
+Relevant Global Memory
+   ↓
+Determine presentation requirements
+   ↓
+generate_chart
+
+This keeps user preference reasoning in the appropriate layer.
+
+6.19 Chart Tool Does Not Access the Supervisor's Context
+
+The tool should receive only the parameters required to generate the requested chart.
+
+It should not receive:
+
+Entire conversation
+Entire Global Memory
+Entire Chat Memory
+Complete execution history
+Unrelated datasets
+
+This follows the system's general context-minimization principle.
+
+6.20 Chart Tool and Original Data
+
+The tool must not modify the original dataset.
+
+It should operate on:
+
+Analytical results
+Derived data
+Read-only dataset references
+Controlled visualization inputs
+Original Dataset
+      ↓
+Read-only
+      ↓
+Derived Result
+      ↓
+Generate Chart
+6.21 Final Responsibility Boundary
+
+The finalized responsibility of the Generate Chart Tool is:
+
+The Generate Chart Tool is a native deterministic execution capability responsible for converting structured analytical results and Supervisor-provided visualization instructions into a chart artifact suitable for display in the chat interface. It does not determine the analytical objective, select the analytical method, interpret user preferences, or perform the underlying analysis.
+
+The final boundary is:
+
+                 SUPERVISOR
+                     │
+                     │
+              "Chart required"
+                     │
+                     │
+              "Use bar chart"
+                     │
+                     ▼
+             GENERATE CHART TOOL
+                     │
+              Validate Input
+                     │
+                     ▼
+               Chart Engine
+                     │
+                     ▼
+               Chart Result
+                     │
+                     ▼
+                 SUPERVISOR
+                     │
+                     ▼
+             VALIDATION AGENT
+                     │
+                     ▼
+             RESPONSE FORMATTER
+                     │
+                     ▼
+                   USER

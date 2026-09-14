@@ -1,0 +1,609 @@
+Agent 7 — Report Agent
+
+The Report Agent is responsible for turning completed analytical work into a user-readable report document, primarily a Word (.docx) report in V1.
+
+Its job is not to perform the analysis itself. The analytical work should already have been completed and validated before the Report Agent is asked to create the report.
+
+The core principle is:
+
+The Report Agent converts validated analytical results into a structured, understandable report using the user's preferred format and any provided sample/template.
+
+7.1 Purpose
+
+The Report Agent exists for cases where the user wants a formal report rather than only a response inside the chat.
+
+For example:
+
+User
+ ↓
+"Create a report of this analysis."
+ ↓
+Interaction Agent
+ ↓
+Supervisor
+ ↓
+Analysis Agents
+ ↓
+Validation
+ ↓
+Report Agent
+ ↓
+Word Report
+ ↓
+User
+7.2 What the Report Agent Does
+
+The Report Agent is responsible for:
+
+Creating the report structure
+Writing report content
+Incorporating validated analytical findings
+Using relevant Global Memory preferences
+Following a user-provided sample/template
+Making the report understandable to a common user
+Including appropriate charts/results
+Creating the final Word document
+Returning the generated report artifact
+7.3 What the Report Agent Does NOT Do
+
+The Report Agent should not:
+
+Perform the underlying data analysis
+Calculate statistics independently
+Decide whether the analytical result is correct
+Override validated findings
+Modify the original dataset
+Manage Global Memory
+Modify Analytical State directly
+Perform RAG independently unless explicitly required for report content
+Orchestrate other agents
+Decide the analytical strategy
+
+The separation is:
+
+Analysis
+   ↓
+Quant / Semantic Retriever
+   ↓
+Supervisor
+   ↓
+Validation
+   ↓
+Report Agent
+7.4 When the Report Agent Is Invoked
+
+The Report Agent should only be invoked when a report is actually required.
+
+Examples:
+
+Explicit report request
+
+"Create a report for this analysis."
+
+Supervisor
+    ↓
+Report Agent
+User asks for a downloadable report
+
+"Give me this as a Word document."
+
+Supervisor
+    ↓
+Report Agent
+User provides a report sample
+
+"Create a report in this format."
+
+Supervisor
+    ↓
+Report Agent
+
+The Report Agent should not automatically generate a Word file after every analysis.
+
+7.5 Report Agent Input
+
+The Report Agent should receive the information necessary to construct the report.
+
+Conceptually:
+
+Report Agent
+│
+├── Validated Analytical Result
+├── Relevant Findings
+├── Relevant Charts
+├── User's Report Requirements
+├── Relevant Global Memory
+└── User-provided Sample / Template
+
+It should receive relevant information, not the entire system context.
+
+7.6 Validated Result as Primary Source
+
+The most important input is the validated analytical result.
+
+Supervisor
+   ↓
+Final Analytical Result
+   ↓
+Validation Agent
+   ↓
+PASS
+   ↓
+Report Agent
+
+The Report Agent should not independently reinterpret the analysis and produce a different conclusion.
+
+For example, if the validated result says:
+
+West region has the highest revenue.
+
+the report should preserve that finding.
+
+7.7 Global Memory
+
+The Report Agent can use relevant Global Memory to understand persistent user preferences.
+
+For example:
+
+Global Memory
+    ↓
+User prefers:
+- Simple explanations
+- Charts after explanations
+- Certain report style
+
+Then:
+
+Report Agent
+    ↓
+Apply relevant preferences
+
+However, Global Memory should be filtered so that only relevant memories are supplied.
+
+The Report Agent should not independently manage Global Memory.
+
+7.8 User-Provided Sample
+
+One of the important responsibilities you specified is using a sample provided by the user.
+
+For example:
+
+User
+ ↓
+Uploads:
+sample_report.docx
+ ↓
+"Make my report like this."
+
+The system can process the sample and provide the relevant structural/style information to the Report Agent.
+
+Conceptually:
+
+User Sample
+    ↓
+Document Processing
+    ↓
+Sample Structure / Relevant Content
+    ↓
+Report Agent
+
+The sample should be treated as a format/reference source, not as evidence for the analytical conclusions.
+
+7.9 Sample vs Analytical Data
+
+This distinction is important.
+
+Suppose the user provides:
+
+sample_report.docx
+
+The Report Agent can use it for:
+
+Section structure
+Heading style
+Report organization
+Writing style
+Formatting conventions
+Presentation pattern
+
+But the actual analytical values should come from:
+
+Validated Analytical Result
+
+not from the sample.
+
+Sample
+ → How the report should look
+
+Validated Analysis
+ → What the report should say
+7.10 Common-Man Readability
+
+You specifically want the report to be understandable to a common/non-technical user.
+
+Therefore, the Report Agent should translate technical analytical results into accessible language.
+
+For example, instead of:
+
+"The coefficient of variation demonstrates significant dispersion."
+
+the report could explain the practical meaning in understandable language.
+
+However, simplification must not change the underlying conclusion.
+
+The principle is:
+
+Simplify the explanation, not the evidence.
+
+7.11 Report Structure
+
+The exact report template can be finalized later, but a typical report could contain:
+
+Report
+│
+├── Title
+├── Executive Summary
+├── Objective
+├── Data Used
+├── Method / Analysis Performed
+├── Key Findings
+├── Detailed Results
+├── Charts / Visualizations
+├── Interpretation
+├── Important Observations
+└── Conclusion
+
+The actual structure should depend on:
+
+User requirements
+Provided sample/template
+Type of analysis
+Relevant Global Memory
+
+The Report Agent should not force the same structure onto every report.
+
+7.12 Charts in Reports
+
+The Report Agent can incorporate charts generated by the Generate Chart Tool.
+
+The architecture becomes:
+
+Supervisor
+   ↓
+Generate Chart Tool
+   ↓
+Chart Artifact
+   ↓
+Report Agent
+   ↓
+Word Report
+
+The Report Agent does not need to regenerate the analytical chart itself.
+
+7.13 Report Agent vs Chart Tool
+
+Their responsibilities are different.
+
+Generate Chart Tool
+Create visualization
+Report Agent
+Place the visualization appropriately
+within the report and explain it.
+
+For example:
+
+Generate Chart Tool
+    ↓
+Revenue by Region Chart
+    ↓
+Report Agent
+    ↓
+"Figure 1: Revenue by Region"
+    +
+Explanation
+7.14 Report Generation Flow
+
+A complete report workflow can be:
+
+User
+ ↓
+Request Analysis
+ ↓
+Interaction Agent
+ ↓
+Supervisor
+ ↓
+Specialized Agents
+ ↓
+Supervisor Evaluation
+ ↓
+Generate Chart Tool
+ ↓
+Final Analytical Draft
+ ↓
+Validation Agent
+ ↓
+Validated Result
+ ↓
+Report Agent
+ ↓
+Word Document
+ ↓
+User
+7.15 Report Generation When the User Gives a Sample
+
+The flow becomes:
+
+User
+ │
+ ├── Dataset
+ │
+ ├── Analysis Request
+ │
+ └── Sample Report
+        │
+        ▼
+     Gateway
+        │
+        ▼
+ Interaction Agent
+        │
+        ▼
+    Supervisor
+        │
+        ├── Analysis
+        │
+        └── Sample Processing
+                │
+                ▼
+        Validated Analytical Result
+                │
+                ▼
+          Report Agent
+                │
+                ▼
+        Word Report
+
+The Report Agent uses the sample as a formatting/structural reference.
+
+7.16 Report Agent Should Not Modify Analytical State
+
+The Report Agent is downstream of analytical execution.
+
+It should not change the active analytical state simply because it generated a report.
+
+For example:
+
+Report Agent
+ ↓
+Generated report
+
+does not mean:
+
+Analytical State
+ ↓
+Add arbitrary report content
+
+If something important discovered during report preparation genuinely needs to become analytical state, that should go back through the established Supervisor-controlled state update mechanism.
+
+7.17 Report Agent and Global Memory
+
+The Report Agent can read relevant Global Memory.
+
+It should not directly write to it.
+
+If the user says:
+
+"Remember that all my reports should use this format."
+
+then this becomes a potential memory candidate.
+
+User
+ ↓
+Memory Candidate
+ ↓
+Memory Manager
+ ↓
+Global Memory
+
+The Report Agent does not directly save it.
+
+7.18 Report Agent and Validation
+
+The report itself should ideally be generated from a validated analytical result.
+
+Analytical Result
+       ↓
+Validation Agent
+       ↓
+PASS
+       ↓
+Report Agent
+
+This prevents the Report Agent from turning an incorrect intermediate result into a polished incorrect document.
+
+7.19 Report Content Accuracy
+
+The Report Agent should preserve:
+
+Numerical values
+Findings
+Comparisons
+Important qualifications
+Limitations
+Evidence references where applicable
+
+It should not "improve" the analysis by inventing additional findings.
+
+For example:
+
+Validated Result:
+Revenue decreased by 18.4%.
+
+Report Agent:
+Revenue decreased by 18.4%.
+
+NOT:
+Revenue decreased significantly due to market conditions.
+
+unless the validated analysis actually established that explanation.
+
+7.20 Report Artifact
+
+The output should be a structured document artifact.
+
+Conceptually:
+
+{
+  "status": "success",
+  "artifact_type": "docx",
+  "artifact_id": "report_123",
+  "title": "Sales Analysis Report",
+  "reference": "..."
+}
+
+The exact schema will be defined later.
+
+7.21 Report Generation Errors
+
+Report generation can fail for reasons such as:
+
+Invalid document structure
+Missing required content
+Template incompatibility
+File-generation failure
+Unsupported formatting
+Chart insertion failure
+
+The failure should be returned to the Supervisor/system and logged.
+
+The normal tool/error-handling architecture still applies.
+
+7.22 Report Agent and Original Dataset
+
+The Report Agent should never modify the source dataset.
+
+It only consumes analytical results and references.
+
+Original Dataset
+       │
+       ▼
+Read-only analytical processing
+       │
+       ▼
+Validated Results
+       │
+       ▼
+Report Agent
+7.23 Report Agent and Context Management
+
+The Report Agent should not receive the entire conversation.
+
+Instead, the Supervisor should provide:
+
+Relevant:
+✓ Report requirement
+✓ Validated findings
+✓ Required data
+✓ Charts
+✓ Relevant Global Memory
+✓ Sample/template information
+
+Not:
+
+✗ Entire conversation
+✗ Entire dataset
+✗ Entire execution log
+✗ Entire Global Memory
+✗ Unrelated agent outputs
+
+This keeps report generation efficient.
+
+7.24 Report Agent Example
+
+Suppose the user says:
+
+"Analyze this sales dataset and create a simple report for management."
+
+The workflow becomes:
+
+Interaction Agent
+        ↓
+Identify analytical request
+        ↓
+Supervisor
+        ↓
+Quant
+        ↓
+Results
+        ↓
+Supervisor evaluates
+        ↓
+Generate Chart Tool
+        ↓
+Final Analytical Result
+        ↓
+Validation Agent
+        ↓
+PASS
+        ↓
+Report Agent
+        ↓
+Create management-friendly report
+        ↓
+Word Document
+
+The report might contain:
+
+Sales Analysis Report
+
+1. Executive Summary
+
+Sales increased during the first three quarters
+before declining in the final quarter.
+
+2. Key Findings
+
+• Region A generated the highest revenue.
+• Product X had the highest sales.
+• Revenue declined in Q4.
+
+3. Visual Analysis
+
+[Revenue Trend Chart]
+
+4. Conclusion
+
+The analysis indicates...
+
+The exact wording and structure depend on the actual validated analysis and user requirements.
+
+7.25 Final Responsibility Boundary
+
+The finalized responsibility of Agent 7 is:
+
+The Report Agent converts validated analytical results into a user-readable report document, primarily a Word document in V1. It uses relevant Global Memory preferences and user-provided report samples/templates to determine presentation and structure, while preserving the validated analytical findings and incorporating relevant charts or other analytical artifacts. It does not perform or alter the underlying analysis.
+
+The final architecture is:
+
+                 VALIDATED RESULT
+                        │
+                        │
+             ┌──────────┴──────────┐
+             │                     │
+      Global Memory           User Sample
+             │                     │
+             └──────────┬──────────┘
+                        ▼
+                   REPORT AGENT
+                        │
+          ┌─────────────┼─────────────┐
+          ▼             ▼             ▼
+      Structure      Explain       Charts
+          │             │             │
+          └─────────────┼─────────────┘
+                        ▼
+                  Word Document
+                        │
+                        ▼
+                       USER

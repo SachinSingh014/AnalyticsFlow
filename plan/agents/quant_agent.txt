@@ -1,0 +1,1208 @@
+Agent 10 — Code Executor / Quant
+
+Now we reach one of the most important agents in the entire system.
+
+If the Supervisor is the brain that decides what analysis should happen, the Code Executor / Quant is the component that actually performs the deterministic computational work.
+
+The fundamental principle should be:
+
+LLMs decide and explain; the execution environment calculates.
+
+This is what prevents your Data Analyst system from behaving like an LLM that merely guesses numerical answers.
+
+1. Purpose
+
+The Code Executor / Quant is responsible for executing analytical computations against the user's datasets.
+
+It handles operations such as:
+
+filtering
+sorting
+grouping
+aggregation
+joins
+calculations
+percentages
+ratios
+descriptive statistics
+statistical tests
+correlations
+regression
+statistical modeling
+anomaly detection
+transformations required for analysis
+
+Its output should be actual computed evidence, rather than an LLM-generated approximation.
+
+For example, if the user asks:
+
+"What was the average revenue for each region?"
+
+The Supervisor shouldn't ask the LLM:
+
+"What do you think the average is?"
+
+It should create a computational task:
+
+Supervisor
+      ↓
+Quant
+      ↓
+Load dataset
+      ↓
+Group by region
+      ↓
+Calculate mean(revenue)
+      ↓
+Return computed result
+2. Where Quant Fits
+
+Your architecture becomes:
+
+User
+ ↓
+Interaction Agent
+ ↓
+Supervisor
+ ↓
+Quant
+ ↓
+Computed Evidence
+ ↓
+Supervisor
+ ↓
+Validation Agent
+ ↓
+Response Formatter
+ ↓
+User
+
+For a more complex task:
+
+Supervisor
+ │
+ ├── Quant
+ │      ↓
+ │   Numerical results
+ │
+ ├── Semantic Retriever
+ │      ↓
+ │   Qualitative findings
+ │
+ └── generate_chart
+        ↓
+     Visualization
+ │
+ └──────────────→ Supervisor
+                    ↓
+                 Validation
+
+Quant is therefore an execution specialist, not an orchestrator.
+
+3. Why It Should Be an Agent
+
+There is an important distinction here.
+
+The actual Python runtime is not the intelligence.
+
+You have:
+
+Code Executor / Quant Agent
+            +
+      Python Execution
+
+The LLM component determines how the computational task should be expressed, while the sandbox actually executes the code.
+
+So conceptually:
+
+Supervisor
+    ↓
+"Calculate average revenue by region"
+    ↓
+Quant Agent
+    ↓
+Generate execution plan/code
+    ↓
+Python Sandbox
+    ↓
+Actual calculation
+    ↓
+Structured result
+
+This keeps the reasoning and execution layers separate.
+
+4. Quant's Core Responsibilities
+
+I'd divide its responsibilities into five major categories.
+
+4.1 Data Operations
+
+Basic dataframe operations:
+
+Filtering
+Sorting
+Grouping
+Joining
+Merging
+Deduplication
+Column selection
+Transformation
+Reshaping
+
+For example:
+
+df[df["year"] == 2025]
+
+or:
+
+df.groupby("region")["revenue"].sum()
+4.2 Mathematical Operations
+
+Anything requiring reliable numerical computation:
+
+Sum
+Mean
+Median
+Mode
+Min / Max
+Variance
+Standard deviation
+Percent change
+Ratios
+Percentages
+Growth rates
+Weighted averages
+Cumulative values
+
+The LLM shouldn't manually perform these when the actual dataset is available.
+
+4.3 Statistical Analysis
+
+Quant can also execute statistical operations.
+
+For example:
+
+Correlation
+Regression
+Hypothesis testing
+Confidence intervals
+Distribution analysis
+ANOVA
+Statistical significance
+
+Libraries could include:
+
+Pandas
+NumPy
+SciPy
+scikit-learn
+
+The exact dependency set can be finalized during implementation.
+
+4.4 Statistical Modeling
+
+For more advanced analytical requests:
+
+Linear regression
+Logistic regression
+Clustering
+Classification
+Prediction
+Feature analysis
+Anomaly detection
+
+Again, the important boundary is:
+
+Quant executes the model; Supervisor decides whether the model is appropriate.
+
+5. Quant Does Not Decide What Analysis to Perform
+
+This is critical.
+
+Suppose the user uploads:
+
+sales.xlsx
+
+without a prompt.
+
+Quant should not decide:
+
+"I'll perform a regression."
+
+Instead:
+
+Interaction Agent
+       ↓
+Supervisor
+       ↓
+Data Strategist
+       ↓
+Possible analyses
+       ↓
+Supervisor chooses
+       ↓
+Quant executes selected analysis
+
+So:
+
+Data Strategist:
+"What could we analyze?"
+
+Supervisor:
+"What should we analyze?"
+
+Quant:
+"How do I calculate it?"
+
+That gives each component a clean boundary.
+
+6. Input to Quant
+
+Quant shouldn't receive an enormous prompt containing everything.
+
+Its input should be a structured execution task.
+
+Conceptually:
+
+{
+  "task_id": "task_123",
+  "operation": "average_revenue_by_region",
+  "goal": "Calculate average revenue for each region",
+  "dataset_refs": [
+    "dataset_123"
+  ],
+  "data_object_refs": [
+    "table_sales"
+  ],
+  "required_columns": [
+    "region",
+    "revenue"
+  ],
+  "filters": [
+    {
+      "column": "year",
+      "operator": "=",
+      "value": 2025
+    }
+  ]
+}
+
+The exact contract will eventually be part of your Agent Task → Agent Result Contract.
+
+7. Dataset References Instead of Blind Data Injection
+
+This connects to your Dataset architecture.
+
+You established that:
+
+Agents should operate through Dataset/Data Object abstractions rather than treating everything as a raw file.
+
+So instead of Supervisor saying:
+
+Here is 800 MB of Excel data...
+
+the task can say:
+
+dataset_ref = dataset_123
+data_object_ref = table_sales
+
+The execution layer resolves those references.
+
+This is much more scalable.
+
+8. Why This Matters for Context Windows
+
+Imagine a workbook contains:
+
+2 million rows
+40 columns
+15 sheets
+
+You absolutely don't want:
+
+Supervisor context
+        ↓
+2 million rows
+
+Instead:
+
+Supervisor
+    ↓
+Task + references
+    ↓
+Quant
+    ↓
+Data access layer
+    ↓
+Dataset
+
+The computation happens near the data.
+
+The LLM sees the result, not necessarily the entire dataset.
+
+This dramatically reduces context usage.
+
+9. Execution Environment
+
+The actual Python execution should happen inside a sandboxed environment.
+
+Conceptually:
+
+             Quant Agent
+                  │
+                  ▼
+          Execution Manager
+                  │
+                  ▼
+        ┌──────────────────┐
+        │ Python Sandbox   │
+        │                  │
+        │ Pandas           │
+        │ NumPy            │
+        │ SciPy            │
+        │ sklearn          │
+        └──────────────────┘
+                  │
+                  ▼
+            Result Artifact
+
+The sandbox is essential because the generated code is potentially untrusted.
+
+Even though your own LLM generated it, you should treat generated code as untrusted executable content.
+
+10. Security Boundary
+
+This is one of the most important parts of the Quant architecture.
+
+Generated Python should not automatically have unrestricted access to the user's machine.
+
+It shouldn't be able to arbitrarily:
+
+Delete files
+Modify system files
+Access passwords
+Read unrelated directories
+Execute arbitrary shell commands
+Access private network services
+Install arbitrary packages
+Access credentials
+
+The sandbox should explicitly define what it can access.
+
+For example:
+
+Allowed:
+✓ Dataset workspace
+✓ Temporary execution directory
+✓ Approved Python libraries
+✓ Controlled memory
+✓ Controlled CPU
+✓ Controlled execution time
+
+Denied:
+✗ Operating system
+✗ Credentials
+✗ User home directory
+✗ Arbitrary network
+✗ Unapproved processes
+
+The exact sandbox technology can be chosen later.
+
+11. Local V1 Architecture
+
+Because your V1 is a locally installed application, the execution environment could run locally.
+
+Conceptually:
+
+User Machine
+│
+├── Application
+│
+├── Dataset Storage
+│
+├── Analytical Knowledge
+│
+├── Agent Runtime
+│
+└── Python Sandbox
+       │
+       ├── Pandas
+       ├── NumPy
+       ├── SciPy
+       └── scikit-learn
+
+This doesn't force the entire application to be offline.
+
+Your LLM could still be:
+
+Ollama
+OR
+Cloud/API provider
+
+and Web Search can still operate online.
+
+12. Future Cloud Architecture
+
+This is why we shouldn't hard-code "local execution" into the agent.
+
+V1:
+
+Quant
+ ↓
+Local Execution Manager
+ ↓
+Local Sandbox
+
+Future hosted version:
+
+Quant
+ ↓
+Execution Manager
+ ↓
+Remote Sandbox
+
+The Quant Agent itself shouldn't care.
+
+So:
+
+Quant
+      ↓
+Execution Abstraction
+      ↓
+┌───────────────┐
+│ Local Runtime │
+│ Cloud Runtime │
+└───────────────┘
+
+This fits your overall local → cloud migration strategy.
+
+13. Code Generation
+
+The Quant LLM can generate Python based on the structured task.
+
+For example, the task might be:
+
+Calculate total revenue by region
+for 2025.
+
+The generated code might conceptually be:
+
+filtered = df[df["year"] == 2025]
+
+result = (
+    filtered
+    .groupby("region")["revenue"]
+    .sum()
+    .reset_index()
+)
+
+The important thing is:
+
+The code is executed, not trusted merely because the LLM generated it.
+
+14. Execution Result
+
+Quant shouldn't return only:
+
+"The answer is $4.2M."
+
+It should return structured evidence.
+
+For example:
+
+{
+  "status": "success",
+  "operation": "revenue_by_region",
+  "result": {
+    "North": 1200000,
+    "South": 950000,
+    "West": 810000
+  },
+  "evidence": {
+    "dataset_ref": "dataset_123",
+    "data_object_ref": "table_sales",
+    "rows_processed": 18342,
+    "filters_applied": [
+      "year = 2025"
+    ]
+  }
+}
+
+This is much more valuable than plain text.
+
+15. Evidence Is a First-Class Output
+
+Quant should return enough evidence for Supervisor and Validator to understand where the answer came from.
+
+For example:
+
+Dataset
+ ↓
+Data Object
+ ↓
+Rows processed
+ ↓
+Filters
+ ↓
+Columns
+ ↓
+Operation
+ ↓
+Result
+
+This creates a traceable analytical chain.
+
+For example:
+
+dataset_123
+   ↓
+table_sales
+   ↓
+18,342 rows
+   ↓
+year = 2025
+   ↓
+groupby(region)
+   ↓
+sum(revenue)
+   ↓
+result
+
+This is extremely useful for your Validation Agent.
+
+16. Execution Artifacts
+
+Some calculations produce more than a small JSON result.
+
+For example:
+
+Large aggregated table
+Regression model
+Statistical test output
+Intermediate dataframe
+
+Instead of sending all of that through the Supervisor's LLM context, store it as an execution artifact.
+
+For example:
+
+{
+  "artifact_id": "result_123",
+  "artifact_type": "table",
+  "reference": "..."
+}
+
+Then:
+
+Supervisor
+   ↓
+result reference
+
+can retrieve the relevant portions when necessary.
+
+17. Handling Large Results
+
+Suppose the user asks:
+
+"Calculate sales by every individual customer."
+
+There might be 500,000 customers.
+
+Returning:
+
+500,000 JSON objects
+
+to Supervisor would be terrible.
+
+Instead, Quant can produce:
+
+result_artifact = table_789
+row_count = 500000
+summary = ...
+
+Supervisor can then retrieve:
+
+top 10
+bottom 10
+requested subset
+summary statistics
+
+without flooding its context.
+
+18. SQL vs Pandas
+
+Your earlier architecture discussions considered Python and SQL.
+
+For V1, I would keep the conceptual Quant interface execution-engine agnostic.
+
+Meaning:
+
+Quant
+  ↓
+Execution Task
+  ↓
+Execution Engine
+  ├── Python/Pandas
+  └── SQL
+
+The Supervisor shouldn't care whether the computation was performed with:
+
+Pandas
+
+or:
+
+SQL
+
+The important thing is the result contract.
+
+This becomes particularly useful when databases are introduced in future versions.
+
+19. When Python Is Appropriate
+
+Python is particularly useful for:
+
+Statistics
+Machine learning
+Complex transformations
+Custom calculations
+Data science
+Anomaly detection
+Visualization preparation
+20. When SQL Is Appropriate
+
+SQL becomes more useful when your future system supports databases.
+
+For example:
+
+SELECT region, AVG(revenue)
+FROM sales
+WHERE year = 2025
+GROUP BY region;
+
+The same logical operation can therefore be represented independently of execution technology.
+
+That is a strong reason to keep:
+
+Analytical Task
+
+separate from:
+
+Execution Code
+21. Execution Errors
+
+Quant will inevitably produce failures.
+
+Examples:
+
+ColumnNotFound
+TypeError
+SyntaxError
+MemoryError
+Timeout
+InvalidOperation
+DatasetAccessError
+
+These should not become raw technical messages to the user.
+
+Quant returns structured errors:
+
+{
+  "status": "failed",
+  "error": {
+    "type": "column_not_found",
+    "message": "Column 'revenue' does not exist.",
+    "recoverable": true
+  }
+}
+
+Then:
+
+Quant
+ ↓
+Supervisor
+ ↓
+Evaluate
+ ↓
+Fix task / retry / ask user
+22. Quant Should Not Retry Forever
+
+Just like your Validator, execution needs bounded retry behavior.
+
+For example:
+
+Attempt 1
+   ↓
+Python error
+   ↓
+Supervisor
+   ↓
+Correct code
+   ↓
+Attempt 2
+
+But eventually:
+
+Maximum execution retries
+        ↓
+Failure
+
+This should integrate with your broader Supervisor controls:
+
+maximum agent calls
+maximum tool calls
+maximum iterations
+timeout
+token budget
+retry limits
+
+So Quant shouldn't invent its own unlimited loop.
+
+23. Code Validation Before Execution
+
+There should be a security/execution layer between generated code and execution.
+
+Conceptually:
+
+Quant LLM
+   ↓
+Generated Code
+   ↓
+Code Validation / Policy
+   ↓
+Sandbox
+   ↓
+Execution
+
+The policy layer can reject dangerous operations.
+
+For example:
+
+import os
+os.system(...)
+subprocess(...)
+arbitrary network request
+
+would be blocked.
+
+This is separate from analytical correctness.
+
+Security validation:
+"Is this code safe to execute?"
+
+Analytical validation:
+"Is this result correct?"
+
+Your Validation Agent handles the second.
+
+24. Resource Limits
+
+A production Quant execution needs hard resource limits.
+
+At minimum:
+
+Maximum execution time
+Maximum memory
+Maximum CPU
+Maximum output size
+Maximum generated code size
+Maximum intermediate artifact size
+
+For example, if an analysis accidentally creates a Cartesian product of two huge datasets, the sandbox shouldn't bring down the entire application.
+
+25. Original Data Must Remain Immutable
+
+This follows your earlier architecture decision.
+
+Quant can create:
+
+Derived dataframe
+Temporary table
+Aggregation
+Model
+Result artifact
+
+but it should never modify:
+
+Original Dataset
+
+So:
+
+Original Dataset
+       │
+       ├────→ Read
+       │
+       ▼
+Derived Working Data
+       │
+       ▼
+Analysis
+       │
+       ▼
+Result
+
+not:
+
+Original Dataset
+       ↓
+Modified by analysis
+26. Reproducibility
+
+A very important production feature is recording how a result was produced.
+
+For every Quant execution, you ideally want:
+
+Execution ID
+Dataset version/reference
+Data object
+Code
+Libraries/versions
+Parameters
+Filters
+Execution time
+Result artifact
+Status
+
+This allows the system to answer internally:
+
+"How did we obtain this number?"
+
+For example:
+
+execution_123
+
+Dataset:
+dataset_456
+
+Operation:
+average_revenue
+
+Filter:
+year = 2025
+
+Code:
+...
+
+Result:
+₹1,284,921.43
+
+This is extremely valuable for debugging and validation.
+
+27. Provenance
+
+Quant's output should therefore contribute to your broader provenance architecture.
+
+Finding
+   ↓
+Quant Result
+   ↓
+Execution ID
+   ↓
+Dataset/Data Object
+   ↓
+Operation
+   ↓
+Evidence
+
+Then the final answer can potentially expose:
+
+"Based on the uploaded Sales dataset..."
+
+while the internal system retains the detailed evidence chain.
+
+28. Quant and Analytical State
+
+Quant should not directly modify the Whiteboard.
+
+Again, your exclusive-writer rule applies:
+
+Quant
+  ↓
+Result
+  ↓
+Supervisor
+  ↓
+Whiteboard update
+
+For example, Quant reports:
+
+Revenue declined 18.4%.
+
+Supervisor decides whether this becomes an established fact:
+
+{
+  "established_facts": [
+    "Revenue declined by 18.4%"
+  ]
+}
+
+So:
+
+Quant produces evidence; Supervisor commits knowledge.
+
+29. Quant and Validation
+
+Quant is also the primary numerical evidence provider for the Validator.
+
+The flow becomes:
+
+Quant
+ ↓
+Computed Result
+ ↓
+Supervisor
+ ↓
+Draft
+ ↓
+Validator
+
+Validator can compare:
+
+Quant:
+18.4%
+
+Draft:
+21.7%
+
+and immediately identify a discrepancy.
+
+This is one of the strongest reasons to have structured execution results.
+
+30. Quant Should Not Explain Results Excessively
+
+Quant can provide metadata and concise interpretation where necessary, but it shouldn't become the final analytical narrator.
+
+For example:
+
+{
+  "result": {
+    "Engineering": 125000,
+    "HR": 95000,
+    "Sales": 87000
+  },
+  "statistics": {
+    "max": 125000,
+    "min": 87000
+  }
+}
+
+Supervisor determines:
+
+"Engineering has the highest average salary."
+
+Formatter determines how that is communicated.
+
+This preserves:
+
+Quant → Evidence
+Supervisor → Reasoning
+Formatter → Communication
+31. Quant's Relationship With Data Strategist
+
+This is another useful distinction.
+
+Data Strategist
+
+"The dataset contains date, revenue and region. A revenue trend analysis and regional comparison would be meaningful."
+
+Supervisor
+
+"Let's perform regional revenue comparison."
+
+Quant
+
+"I'll execute the regional revenue aggregation."
+
+So:
+
+Data Strategist
+       ↓
+Possible analysis
+
+Supervisor
+       ↓
+Selected analysis
+
+Quant
+       ↓
+Actual calculation
+32. Quant's Relationship With Semantic Retriever
+
+These two agents solve fundamentally different problems.
+
+Suppose the user asks:
+
+"What percentage of revenue came from each region, and what reasons for declining sales are mentioned in the customer feedback?"
+
+Then:
+
+                    Supervisor
+                     /       \
+                    /         \
+                   ↓           ↓
+                Quant      Semantic
+                            Retriever
+                   ↓           ↓
+              Percentages    Feedback
+                   \           /
+                    \         /
+                     ↓       ↓
+                    Supervisor
+
+Quant handles the numerical question.
+
+Semantic Retriever handles the qualitative question.
+
+33. What Quant Should Return
+
+I recommend a richer result structure than the initial simple example.
+
+Conceptually:
+
+{
+  "status": "success",
+  "task_id": "task_123",
+  "operation": "average_revenue_by_region",
+
+  "result": {
+    "type": "table",
+    "artifact_reference": "result_456"
+  },
+
+  "summary": {
+    "rows": 4,
+    "columns": 2
+  },
+
+  "evidence": {
+    "dataset_refs": ["dataset_123"],
+    "data_object_refs": ["table_sales"],
+    "filters": [
+      "year = 2025"
+    ],
+    "columns_used": [
+      "region",
+      "revenue"
+    ],
+    "rows_processed": 18342
+  },
+
+  "execution": {
+    "execution_id": "exec_789",
+    "duration_ms": 1240
+  },
+
+  "error": null
+}
+
+This is not yet the final contract—we should finalize that when we define the common Agent Task/Result protocol.
+
+34. One Major Architectural Decision
+
+I recommend that you do not make Quant itself responsible for loading arbitrary files directly based on filenames.
+
+Instead:
+
+Dataset/Data Layer
+       ↓
+Provides controlled data access
+       ↓
+Quant
+
+rather than:
+
+Quant
+ ↓
+Search filesystem
+ ↓
+Find random Excel file
+ ↓
+Load it
+
+The latter becomes dangerous and difficult to manage.
+
+Your Dataset abstraction should determine:
+
+What data can be accessed?
+Which object?
+Which version?
+What permissions?
+
+Quant simply requests the required data object.
+
+35. Final Responsibility Definition
+
+I would define Agent 10 as:
+
+The Code Executor / Quant Agent is the computational execution agent responsible for performing deterministic numerical, statistical, and data-manipulation operations against authorized Dataset/Data Object references. It translates analytical tasks assigned by the Supervisor into executable Python or other supported computational operations, executes them within a controlled sandbox, and returns structured results, evidence, provenance, execution metadata, and errors. It does not determine the overall analytical strategy, modify original datasets, directly update Analytical State, communicate with the user, perform final response formatting, or independently decide whether its result satisfies the user's request.
+
+36. The Architecture We Have Now
+
+Your system is becoming very clearly separated:
+
+┌────────────────────────────────────────────────────┐
+│                    USER INTERACTION                │
+│                                                    │
+│ Interaction Agent                                  │
+│        ↓                                           │
+│ "Is this an analytical request?"                   │
+└──────────────────────┬─────────────────────────────┘
+                       │
+                       ▼
+┌────────────────────────────────────────────────────┐
+│                    SUPERVISOR                      │
+│                                                    │
+│ "What needs to be done?"                           │
+└───────────────┬───────────────┬────────────────────┘
+                │               │
+                ▼               ▼
+        Data Strategist       Quant
+        "What can we do?"     "Calculate it."
+                                │
+                                ▼
+                         Python/SQL Runtime
+                                │
+                                ▼
+                          Evidence/Result
+                │               │
+                └───────┬───────┘
+                        ▼
+                 Supervisor
+                        │
+                        ▼
+               Analytical Draft
+                        │
+                        ▼
+              Validation Agent
+                        │
+                ┌───────┴────────┐
+                │                │
+               FAIL             PASS
+                │                │
+                ▼                ▼
+            Supervisor      Response Formatter
+                │                │
+                │                ▼
+                │               User
+                │
+                └──→ Re-execution
+
+And the key conceptual separation is now:
+
+Data Strategist
+      ↓
+"What could be done?"
+
+Supervisor
+      ↓
+"What should be done?"
+
+Quant
+      ↓
+"Perform the computation."
+
+Validator
+      ↓
+"Is the result correct?"
+
+Formatter
+      ↓
+"How should we present it?"

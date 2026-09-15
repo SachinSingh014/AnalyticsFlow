@@ -1,0 +1,10 @@
+1. execute_python_script(code): The ultimate Swiss Army knife. Used by the Code Executor to handle Excel, CSVs, filtering, math, and statistical modeling.
+
+2. search_vector_database(query): The core RAG tool. Used by the Semantic Retriever to find relevant paragraphs in unstructured PDFs or Word docs.
+
+3. read_document_page(doc_id, page_number): A critical backup tool for the Semantic Retriever. If the vector search returns a chunk that cuts off mid-sentence, the agent uses this tool to read the whole page for full context.
+
+4.update_analytical_state(key, value): How the Supervisor writes to the JSON whiteboard to keep track of active filters and established facts.
+
+5.generate_chart(chart_type, data_json): How the Supervisor turns the Code Executor's math into a beautiful visual for the user.
+

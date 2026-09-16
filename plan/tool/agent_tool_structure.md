@@ -9,11 +9,11 @@ When an agent decides it needs to use a tool, it stops writing conversational te
 
 ```json
 {
+  "tool_call_id": "call_123",
   "action_type": "tool_call",
-  "tool_name": "exact_name_of_tool",
+  "tool_name": "execute_python",
   "parameters": {
-    "param_1": "value_1",
-    "param_2": "value_2"
+    "python_code": "..."
   }
 }
 ```

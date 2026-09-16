@@ -1,0 +1,586 @@
+Agent 4 — Memory Manager Agent
+
+The Memory Manager Agent is responsible for managing the system's Global Memory.
+
+Its purpose is not to remember everything that happens in every conversation. Instead, it acts as a gatekeeper that decides what information is valuable enough to persist across chats.
+
+The core principle is:
+
+Agents and the application can propose memory candidates, but the Memory Manager decides what becomes persistent Global Memory.
+
+4.1 Purpose
+
+Global Memory exists for information that can be useful across multiple conversations.
+
+For example:
+
+Chat 1
+  ↓
+User repeatedly prefers a particular presentation format
+  ↓
+Memory Candidate
+  ↓
+Memory Manager
+  ↓
+Global Memory
+  ↓
+Chat 2
+  ↓
+Relevant preference retrieved
+
+The Memory Manager prevents the Global Memory store from becoming a copy of the user's conversations.
+
+4.2 What the Memory Manager Owns
+
+The Memory Manager is responsible for:
+
+Receiving memory candidates
+Evaluating candidates
+Determining whether information is worth remembering
+Structuring the information
+Classifying memory
+Assigning confidence
+Deduplicating memories
+Updating existing memories
+Resolving conflicting memories
+Consolidating related memories
+Removing obsolete memories
+Maintaining memory quality
+
+The Memory Manager is therefore the gatekeeper of Global Memory.
+
+4.3 What It Does NOT Own
+
+The Memory Manager should not:
+
+Manage Chat Memory
+Manage Analytical State
+Manage Dataset Metadata
+Manage RAG
+Perform data analysis
+Orchestrate analytical agents
+Decide the analytical workflow
+Modify user datasets
+Format the final response
+Act as the Supervisor
+
+The separation is:
+
+Memory Manager
+      ↓
+Global Memory
+
+Supervisor
+      ↓
+Analytical Workflow
+
+Analytical State
+      ↓
+Current Analytical Work
+4.4 Memory Candidate Flow
+
+Information that may be useful as Global Memory can come from multiple places.
+
+                 Memory Candidates
+                       │
+        ┌──────────────┼──────────────┐
+        ▼              ▼              ▼
+      User           Agents       Background
+        │              │              │
+        └──────────────┼──────────────┘
+                       ▼
+                Memory Manager
+                       │
+                 Evaluate Candidate
+                       │
+                ┌──────┴──────┐
+                ▼             ▼
+             Reject         Accept
+                              │
+                              ▼
+                       Structure / Normalize
+                              │
+                              ▼
+                         Global Memory
+
+The important point is that candidate generation and memory ownership are different responsibilities.
+
+4.5 Explicit User Memory Requests
+
+Explicit instructions from the user should receive high priority.
+
+For example:
+
+"From now on, always give me the analysis in a table."
+
+This is clearly a potential persistent preference.
+
+The system should create:
+
+Memory Candidate
+       ↓
+Memory Manager
+       ↓
+Global Memory
+
+Whereas:
+
+"Give me this answer in a table."
+
+may simply be a one-time instruction and should not automatically become persistent Global Memory.
+
+The Memory Manager should distinguish between:
+
+Temporary instruction
+
+and:
+
+Persistent preference
+4.6 Memory Evaluation
+
+When the Memory Manager receives a candidate, it should evaluate questions such as:
+
+Is this information persistent?
+
+Will this likely remain useful beyond the current conversation?
+
+Is it actually about the user?
+
+Global Memory should represent information relevant to the user rather than arbitrary analytical facts.
+
+Is it useful?
+
+Would remembering it improve future interactions?
+
+Is it sufficiently reliable?
+
+Does the evidence support storing it?
+
+Is it already stored?
+
+If yes, the Memory Manager should consider updating or consolidating the existing memory instead of creating a duplicate.
+
+4.7 Example
+
+Suppose during a conversation the user says:
+
+"Whenever a chart is appropriate, put it after the explanation."
+
+A candidate could be:
+
+{
+  "type": "preference",
+  "content": "Place charts after the explanation when appropriate."
+}
+
+The Memory Manager evaluates it.
+
+If appropriate:
+
+Candidate
+   ↓
+Accepted
+   ↓
+Normalized
+   ↓
+Global Memory
+4.8 Structured Global Memory
+
+Global Memory should use structured records rather than simply storing raw sentences.
+
+Example:
+
+{
+  "memory_id": "mem_123",
+  "type": "preference",
+  "content": "User prefers charts to appear after the explanation.",
+  "scope": "global",
+  "confidence": 0.94,
+  "created_at": "...",
+  "updated_at": "..."
+}
+
+The exact schema can be finalized later.
+
+The architectural requirement is that memories should have structure and metadata.
+
+4.9 Memory Types
+
+The system can eventually support different memory categories.
+
+For example:
+
+Global Memory
+│
+├── Preferences
+├── Persistent Instructions
+├── Interaction Preferences
+├── Analytical Preferences
+└── Other Useful Long-Term Information
+
+The exact taxonomy should be finalized when we design the memory schema.
+
+4.10 Deduplication
+
+The Memory Manager should prevent duplicate memories.
+
+For example, suppose Global Memory already contains:
+
+User prefers concise summaries.
+
+Later, another conversation produces:
+
+User likes concise analytical summaries.
+
+The Memory Manager should recognize that these may represent the same underlying preference.
+
+Instead of:
+
+Memory 1
+Memory 2
+Memory 3
+Memory 4
+
+it should consolidate them when appropriate.
+
+Related Memories
+      ↓
+Memory Manager
+      ↓
+Consolidated Memory
+4.11 Updating Existing Memory
+
+A new candidate may update an existing memory.
+
+For example:
+
+Existing:
+User prefers concise answers.
+
+New:
+User prefers concise answers with detailed technical explanations when discussing system architecture.
+
+Rather than blindly creating a second memory, the Memory Manager can update/consolidate the existing preference.
+
+4.12 Conflicting Memories
+
+The Memory Manager must also handle conflicts.
+
+For example:
+
+Memory A:
+User prefers detailed answers.
+
+Memory B:
+User prefers concise answers.
+
+The Memory Manager should not silently overwrite one with the other.
+
+It should evaluate:
+
+Recency
+Confidence
+Explicitness
+Context
+Whether the newer instruction supersedes the older one
+
+The resulting memory should reflect the most appropriate interpretation.
+
+4.13 Memory Confidence
+
+Each memory can have a confidence score.
+
+For example:
+
+{
+  "content": "User prefers concise analytical summaries.",
+  "confidence": 0.92
+}
+
+Confidence can be influenced by factors such as:
+
+Explicit user instruction
+Repeated behavior
+Single occurrence
+Conflicting evidence
+Source reliability
+
+The exact confidence calculation can be finalized later.
+
+4.14 Memory Provenance
+
+The system should retain information about where a memory came from.
+
+For example:
+
+{
+  "memory_id": "mem_123",
+  "content": "User prefers concise summaries.",
+  "source": {
+    "type": "conversation",
+    "reference": "chat_456"
+  }
+}
+
+This becomes useful for:
+
+Debugging
+Trust
+Updating memories
+Conflict resolution
+Auditing
+4.15 Memory Manager and Supervisor
+
+The Supervisor can read Global Memory.
+
+It should not directly manage it.
+
+For example:
+
+Supervisor
+    ↓
+Request relevant Global Memory
+    ↓
+Memory System
+    ↓
+Relevant memories
+
+If the Supervisor discovers something that might be worth remembering:
+
+Supervisor
+    ↓
+Memory Candidate
+    ↓
+Memory Manager
+    ↓
+Evaluate
+    ↓
+Global Memory
+
+This preserves the ownership boundary.
+
+4.16 Memory Manager and Other Agents
+
+Other agents can also generate potential memory candidates.
+
+For example:
+
+Agent
+ ↓
+Potential long-term user preference
+ ↓
+Memory Candidate
+ ↓
+Memory Manager
+
+However, an analytical agent should not directly write into Global Memory.
+
+This prevents every agent from independently deciding:
+
+"This should be remembered forever."
+
+4.17 Memory Manager and the Analysis Recommendation System
+
+This becomes particularly important for your no-prompt document upload flow.
+
+Suppose the user uploads a dataset without a prompt.
+
+The Supervisor can ask Global Memory for relevant previous analytical behavior.
+
+User uploads dataset
+       ↓
+Interaction Agent
+       ↓
+Supervisor
+       ↓
+Global Memory
+       ↓
+Relevant historical analytical information
+       ↓
+Supervisor / Data Strategist
+       ↓
+Analysis Recommendations
+
+For example, Global Memory might indicate that the user has previously performed certain types of analysis on similar data.
+
+The Supervisor can use that information when generating recommendations.
+
+This is one of the practical reasons Global Memory needs to be structured and retrievable, rather than simply being a giant conversation summary.
+
+4.18 Memory Retrieval Should Be Relevant
+
+The Supervisor should not receive the entire Global Memory database.
+
+Instead:
+
+Supervisor
+     ↓
+Query / Context
+     ↓
+Memory Retrieval
+     ↓
+Relevant Memories
+
+For example, if the user is analyzing sales data, the system should retrieve relevant analytical preferences/history rather than unrelated memories.
+
+4.19 Memory Manager vs Chat Memory Service
+
+These remain separate.
+
+Component	Purpose
+Memory Manager Agent	Persistent Global Memory
+Chat Memory Service	Important compressed context for current chat
+Analytical State	Current analytical working state
+
+Conceptually:
+
+                    MEMORY
+                       │
+             ┌─────────┴─────────┐
+             ▼                   ▼
+      Global Memory          Chat Memory
+             │                   │
+      Memory Manager       Background Service
+
+And separately:
+
+Analytical State
+       ↓
+Current analytical task
+4.20 Memory Deletion and Obsolescence
+
+Global Memory must be capable of being updated or removed.
+
+A memory may become obsolete.
+
+For example:
+
+Old Preference
+     ↓
+New explicit preference
+     ↓
+Memory Manager
+     ↓
+Update / supersede old memory
+
+The exact user-facing memory controls can be finalized later, but the architecture must support memory lifecycle management.
+
+4.21 Memory Manager Execution Pattern
+
+The overall process becomes:
+
+Potential Memory Candidate
+          ↓
+    Memory Manager
+          ↓
+     Evaluate
+          │
+     ┌────┴────┐
+     │         │
+   Reject    Accept
+               │
+               ▼
+          Classify
+               │
+               ▼
+           Normalize
+               │
+               ▼
+      Check Existing Memory
+               │
+        ┌──────┴──────┐
+        │             │
+     Exists         New
+        │             │
+        ▼             ▼
+     Update       Create
+        │             │
+        └──────┬──────┘
+               ▼
+        Global Memory
+4.22 What the Memory Manager Should Not Store
+
+This is particularly important because otherwise Global Memory can become bloated.
+
+It should not automatically store:
+
+Every user message
+Every analytical result
+Every dataset row
+Entire datasets
+Complete conversation transcripts
+Temporary filters
+Temporary analytical state
+Every tool call
+Every intermediate calculation
+Every one-time instruction
+
+Those belong elsewhere.
+
+Temporary analysis
+       → Analytical State
+
+Conversation context
+       → Chat Memory
+
+Dataset information
+       → Analytical Knowledge
+
+Complete execution
+       → Logs
+
+Long-term user information
+       → Global Memory
+4.23 Production Principle
+
+The Memory Manager should be conservative.
+
+It is better to store:
+
+10 useful memories
+
+than:
+
+10,000 noisy memories
+
+because excessive memory can eventually produce:
+
+Irrelevant context
+Contradictions
+Higher token consumption
+Poor recommendations
+Incorrect personalization
+
+Therefore, memory quality is more important than memory quantity.
+
+4.24 Final Responsibility Boundary
+
+The finalized responsibility of Agent 4 is:
+
+The Memory Manager Agent is the gatekeeper for persistent Global Memory. It receives potential memory candidates from users, agents, and background processes, evaluates their relevance and persistence, structures and normalizes accepted information, manages duplicates and conflicts, and maintains the quality and lifecycle of Global Memory.
+
+The architecture is:
+
+                  MEMORY CANDIDATE
+                         │
+            ┌────────────┼────────────┐
+            │            │            │
+          User         Agent      Background
+            │            │            │
+            └────────────┼────────────┘
+                         ▼
+                MEMORY MANAGER AGENT
+                         │
+              ┌──────────┼──────────┐
+              ▼          ▼          ▼
+          Evaluate   Deduplicate  Conflict
+              │          │       Resolution
+              └──────────┼──────────┘
+                         ▼
+                   GLOBAL MEMORY
+                         │
+               ┌─────────┴─────────┐
+               ▼                   ▼
+          Supervisor            Other
+          Retrieval           Components
+Agent 4 is now clearly separated from the other memory/state components.

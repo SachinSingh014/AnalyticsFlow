@@ -1,0 +1,1061 @@
+Agent 11 — Semantic Retriever / Qualitative Analyst
+
+This is the final agent in the V1 agent list.
+
+It completes the second major analytical path of your system:
+
+Structured Data → Quant
+Unstructured Data → Semantic Retriever
+
+The core principle is:
+
+Quant computes from structured data; Semantic Retriever retrieves and reasons over relevant unstructured information.
+
+This distinction is important because not every analytical question can—or should—be solved with Python/Pandas.
+
+1. Purpose
+
+The Semantic Retriever / Qualitative Analyst handles questions involving unstructured or semi-structured textual information.
+
+Examples:
+
+PDF reports
+Word documents
+policies
+contracts
+customer feedback
+survey responses
+meeting notes
+research documents
+textual descriptions
+qualitative observations
+document comparisons
+thematic analysis
+extracting information from documents
+
+For example, suppose the user uploads:
+
+Customer_Feedback.pdf
+
+and asks:
+
+"What were the main complaints from customers?"
+
+This isn't primarily a Pandas problem.
+
+The system needs to:
+
+Document
+ ↓
+Text extraction
+ ↓
+Chunking
+ ↓
+Embedding / indexing
+ ↓
+Semantic retrieval
+ ↓
+Relevant passages
+ ↓
+LLM synthesis
+ ↓
+Evidence-backed findings
+
+That's the responsibility of this agent.
+
+2. Where It Fits
+
+The analytical execution architecture now has two major branches:
+
+                         Supervisor
+                            │
+              ┌─────────────┴─────────────┐
+              │                           │
+              ▼                           ▼
+            Quant               Semantic Retriever
+              │                           │
+              ▼                           ▼
+       Structured Data             Unstructured Data
+              │                           │
+              └─────────────┬─────────────┘
+                            ▼
+                        Supervisor
+                            │
+                            ▼
+                       Validation
+
+The Supervisor determines which branch is appropriate.
+
+The Semantic Retriever does not decide:
+
+"This is a qualitative question, so I'll use myself."
+
+The Supervisor delegates that work.
+
+3. Why This Should Be Separate From Quant
+
+Consider two questions about the same dataset.
+
+Question 1
+
+"What was the average customer satisfaction score?"
+
+If satisfaction is represented numerically:
+
+Quant
+
+is appropriate.
+
+Question 2
+
+"What reasons did customers give for being dissatisfied?"
+
+Now you need:
+
+Semantic Retriever
+
+because the answer may exist in free-form text.
+
+So:
+
+Numbers → Quant
+Meaning in text → Semantic Retriever
+
+This is one of the most important architectural boundaries in your system.
+
+4. The Retriever Is Not Just "RAG"
+
+There is an important distinction here.
+
+Your system already has:
+
+Analytical Knowledge
+│
+├── Dataset Metadata
+├── Analytical State
+└── RAG
+
+RAG is the retrieval mechanism/storage layer.
+
+The Semantic Retriever is the analytical agent that uses retrieval to answer a qualitative question.
+
+Therefore:
+
+RAG
+ ↓
+Retrieval capability
+
+while:
+
+Semantic Retriever
+ ↓
+Uses retrieval
+ ↓
+Reads evidence
+ ↓
+Analyzes evidence
+ ↓
+Produces findings
+
+This prevents us from incorrectly turning RAG into another agent.
+
+5. Input
+
+The Semantic Retriever should receive a structured task from Supervisor.
+
+Conceptually:
+
+{
+  "task_id": "task_123",
+  "goal": "Identify the main customer complaints",
+  "dataset_refs": [
+    "dataset_feedback"
+  ],
+  "data_object_refs": [
+    "text_sections_feedback"
+  ],
+  "retrieval_requirements": {
+    "topics": [
+      "customer complaints",
+      "dissatisfaction"
+    ]
+  }
+}
+
+The actual contract will eventually be defined in your common Agent Task protocol.
+
+6. It Should Access Data Through References
+
+Just like Quant, it shouldn't receive huge amounts of raw document text unnecessarily.
+
+Instead:
+
+Supervisor
+   ↓
+dataset_ref
+data_object_ref
+analytical question
+   ↓
+Semantic Retriever
+   ↓
+RAG/Knowledge Manager
+   ↓
+Relevant chunks
+
+For example:
+
+dataset_123
+    ↓
+document_456
+    ↓
+sections 17, 22, 41
+
+The agent reads the relevant portions rather than loading an entire 400-page PDF into its context.
+
+7. Retrieval Process
+
+A typical execution might look like:
+
+Analytical Question
+        ↓
+Query formulation
+        ↓
+Semantic Search
+        ↓
+Top-K relevant chunks
+        ↓
+Context filtering
+        ↓
+LLM analysis
+        ↓
+Evidence-backed findings
+
+For example:
+
+User:
+
+"Why are customers dissatisfied?"
+
+Retriever query:
+
+customer dissatisfaction reasons
+complaints negative experiences
+service problems
+product problems
+
+The retrieval layer finds relevant sections.
+
+8. Retrieval Should Be Iterative
+
+A single vector search isn't always enough.
+
+Suppose the question is:
+
+"What are the main reasons customers stopped using the service?"
+
+The initial retrieval may find:
+
+"Customers complained about pricing."
+"Several customers mentioned poor support."
+
+The agent may realize it needs additional evidence around:
+
+churn
+cancellation
+subscription termination
+customer departure
+
+It can perform another retrieval step if its allowed tool policy permits.
+
+Conceptually:
+
+Question
+ ↓
+Retrieve
+ ↓
+Read evidence
+ ↓
+Identify information gap
+ ↓
+Retrieve again
+ ↓
+Synthesize
+
+But this should remain bounded by the Supervisor's execution limits.
+
+9. Evidence-Grounded Analysis
+
+The most important rule for this agent is:
+
+Every substantive qualitative conclusion should be grounded in retrieved evidence.
+
+Suppose the document contains:
+
+Customers frequently complained about delayed deliveries.
+
+The agent can conclude:
+
+"Delivery delays were a recurring customer complaint."
+
+But it shouldn't jump to:
+
+"Delivery delays caused most customers to churn."
+
+unless the documents actually establish that relationship.
+
+This is exactly the kind of hallucination the Validation Agent should later check.
+
+10. Output
+
+The Semantic Retriever should return structured findings rather than just a paragraph.
+
+For example:
+
+{
+  "status": "success",
+  "task_id": "task_123",
+  "findings": [
+    {
+      "finding": "Delivery delays were a recurring complaint",
+      "evidence": [
+        {
+          "data_object_ref": "feedback_pdf",
+          "section_ref": "section_17"
+        }
+      ]
+    },
+    {
+      "finding": "Customers frequently mentioned poor support response times",
+      "evidence": [
+        {
+          "data_object_ref": "feedback_pdf",
+          "section_ref": "section_22"
+        }
+      ]
+    }
+  ]
+}
+
+The exact schema isn't finalized yet, but this is the right architectural direction.
+
+11. Citations Are Particularly Important
+
+For qualitative analysis, citations are much more important than they might initially appear.
+
+Suppose the system says:
+
+"Customers repeatedly complained about delivery delays."
+
+The user should ideally be able to trace that statement to:
+
+Customer_Feedback.pdf
+Page 14
+Section: Delivery Experience
+
+or whatever citation structure your document parser provides.
+
+So the Retriever's output should preserve:
+
+Finding
+ ↓
+Evidence
+ ↓
+Document
+ ↓
+Page / Section / Chunk
+
+This can eventually be rendered by Response Formatter as clickable citations.
+
+12. RAG Is Not the Final Answer
+
+One important architecture rule:
+
+RAG search result ≠ analytical conclusion
+
+For example, retrieval may return:
+
+Chunk 1:
+"Customers reported slow deliveries."
+
+Chunk 2:
+"Several customers praised delivery reliability."
+
+Chunk 3:
+"Some customers experienced damaged packages."
+
+The Retriever needs to synthesize this carefully.
+
+It shouldn't simply concatenate the chunks.
+
+Instead:
+
+Retrieved evidence
+       ↓
+Qualitative reasoning
+       ↓
+Structured finding
+13. The Retriever Should Handle Contradictory Evidence
+
+This is especially important for document analysis.
+
+Suppose:
+
+Document A:
+"Delivery delays were a common issue."
+
+Document B:
+"Most customers reported satisfactory delivery times."
+
+The Retriever should not arbitrarily choose one.
+
+It should preserve the contradiction:
+
+Finding:
+The documents contain conflicting observations regarding
+delivery performance.
+
+Evidence:
+Document A → delays reported
+Document B → satisfactory delivery
+
+Then Supervisor can decide whether further investigation is required.
+
+This aligns perfectly with your existing rule:
+
+Conflicting findings should be preserved rather than silently overwritten.
+
+14. Qualitative Analysis Types
+
+This agent can support several classes of analysis.
+
+Extraction
+
+"Find all mentions of refund policies."
+
+Retrieve → extract
+Summarization
+
+"Summarize the annual report."
+
+Retrieve → synthesize
+Thematic Analysis
+
+"What are the main customer complaints?"
+
+Retrieve → cluster/themes → synthesize
+Comparison
+
+"Compare the two policy documents."
+
+Retrieve relevant sections from both
+→ compare
+Question Answering
+
+"What does the policy say about refunds?"
+
+Retrieve relevant policy sections
+→ answer with citations
+Sentiment/Qualitative Categorization
+
+"What were the major positive and negative themes?"
+
+Retrieve
+→ classify
+→ aggregate themes
+
+The Supervisor determines which operation is appropriate.
+
+15. It Can Work Alongside Quant
+
+This is where your system becomes particularly powerful.
+
+Imagine the user asks:
+
+"Analyze why sales declined and determine whether customer complaints support the possible reasons."
+
+Now you have:
+
+                         Supervisor
+                        /           \
+                       /             \
+                      ▼               ▼
+                   Quant        Semantic Retriever
+                      │               │
+                      ▼               ▼
+               Sales decline      Complaints
+               calculations       / themes
+                      │               │
+                      └───────┬───────┘
+                              ▼
+                          Supervisor
+                              ↓
+                         Combined finding
+
+For example:
+
+Quant:
+Electronics sales declined 22%.
+
+Retriever:
+Multiple customer complaints mention
+quality issues with Electronics products.
+
+Supervisor:
+Potential relationship identified, but evidence
+does not establish causality.
+
+That last distinction is important.
+
+The system shouldn't turn correlation or textual association into causal certainty.
+
+16. It Should Not Perform Numerical Analysis
+
+Suppose retrieved documents contain:
+
+"Revenue decreased by 18.4%."
+
+The Retriever can report that the document says revenue decreased by 18.4%.
+
+But if the user asks:
+
+"Calculate the revenue decline yourself from the dataset."
+
+That should go to Quant.
+
+So:
+
+Document states X
+       ↓
+Retriever can extract X
+
+Calculate X
+       ↓
+Quant
+
+This distinction prevents the Retriever from becoming a second, unreliable computational engine.
+
+17. It Should Not Modify Analytical State
+
+Just like Quant:
+
+Semantic Retriever
+       ↓
+Findings
+       ↓
+Supervisor
+       ↓
+Whiteboard update
+
+For example, Retriever finds:
+
+"Delivery delays were repeatedly mentioned."
+
+Supervisor decides whether that becomes:
+
+{
+  "established_facts": [
+    "Delivery delays were repeatedly mentioned in customer feedback."
+  ]
+}
+
+The Retriever itself cannot write the Whiteboard.
+
+18. It Should Not Directly Modify RAG
+
+This boundary is also important.
+
+The Retriever can query the RAG system.
+
+The underlying indexing/embedding/update process belongs to your ingestion/knowledge infrastructure.
+
+So:
+
+Document Processing
+      ↓
+RAG Index
+      ↓
+Semantic Retriever
+      ↓
+Query
+
+not:
+
+Semantic Retriever
+ ↓
+Modify vector database whenever it wants
+
+This keeps knowledge management centralized.
+
+19. Knowledge Manager Relationship
+
+Your finalized architecture already says:
+
+Agent
+ ↓
+Analytical Knowledge Tool
+ ↓
+Knowledge Manager
+ ↓
+Metadata / Analytical State / RAG
+
+So the Semantic Retriever should follow the same pattern.
+
+Semantic Retriever
+       ↓
+Analytical Knowledge Tool
+       ↓
+Knowledge Manager
+       ↓
+RAG Retrieval
+       ↓
+Relevant chunks
+
+The Retriever doesn't directly connect to:
+
+Vector DB
+
+or:
+
+Metadata DB
+
+That remains an internal implementation detail.
+
+20. Security and Document Isolation
+
+Because the system is dataset-scoped, retrieval must respect dataset boundaries.
+
+Suppose:
+
+Chat A
+ └── confidential.pdf
+
+Chat B
+ └── public.pdf
+
+A retrieval request from Chat B must never retrieve:
+
+confidential.pdf
+
+Therefore every retrieval operation should be scoped through authorized Dataset/Data Object references.
+
+Conceptually:
+
+Retrieval Request
+      ↓
+Permission Check
+      ↓
+Dataset Scope
+      ↓
+RAG Search
+
+This becomes especially important if the system eventually moves from local V1 to hosted multi-user V2.
+
+21. MCP Relationship
+
+Your MCP decision also applies here.
+
+The Semantic Retriever can potentially use an external MCP tool if you later expose something like:
+
+External document repository
+External knowledge service
+Specialized search system
+
+But MCP is only the external tool protocol.
+
+It should not become the foundation of your internal retrieval architecture.
+
+So:
+
+Internal RAG
+    ↓
+Native internal tool calling
+
+External retrieval capability
+    ↓
+MCP
+
+That's consistent with your finalized MCP architecture.
+
+22. Web Search vs Semantic Retriever
+
+These are also different.
+
+Semantic Retriever
+
+Answers from:
+
+User's uploaded documents / datasets
+Web Search
+
+Answers from:
+
+External internet sources
+
+For example:
+
+"According to the uploaded annual report, why did revenue decline?"
+
+→ Semantic Retriever.
+
+But:
+
+"What industry trends could explain this decline?"
+
+→ Supervisor may use Web Search.
+
+You can also combine them:
+
+Uploaded document
+       ↓
+Semantic Retriever
+       ↓
+Internal findings
+
+Web
+       ↓
+External research
+
+Both
+       ↓
+Supervisor
+
+This becomes particularly useful for advanced research-style analytical tasks.
+
+23. Handling No Relevant Evidence
+
+The Retriever should be allowed to say:
+
+"No relevant evidence found."
+
+rather than inventing an answer.
+
+For example:
+
+{
+  "status": "no_relevant_evidence",
+  "findings": [],
+  "message": "No retrieved document sections directly address the requested question."
+}
+
+Then Supervisor decides:
+
+Try another query?
+Ask user?
+Use Web Search?
+Conclude insufficient evidence?
+
+The Retriever shouldn't make that orchestration decision itself.
+
+24. Retrieval Confidence
+
+You can also return retrieval metadata.
+
+For example:
+
+{
+  "retrieval": {
+    "queries": [
+      "customer complaints delivery"
+    ],
+    "chunks_retrieved": 8,
+    "relevant_chunks": 5
+  }
+}
+
+This helps Supervisor and Validator understand how strongly the finding is grounded.
+
+However, be careful with the word confidence.
+
+A vector similarity score isn't equivalent to:
+
+"The statement is 94% true."
+
+It only indicates retrieval relevance.
+
+So keep:
+
+retrieval relevance
+
+separate from:
+
+analytical confidence
+25. Context Management
+
+This agent also needs context controls.
+
+Suppose the document contains:
+
+50,000 chunks
+
+It shouldn't retrieve thousands and pass all of them into the LLM.
+
+Instead:
+
+Query
+ ↓
+Top-K retrieval
+ ↓
+Re-ranking/filtering
+ ↓
+Relevant evidence
+ ↓
+LLM context
+
+The exact K, reranking strategy, chunk size, etc. can be decided during the RAG implementation.
+
+The architectural principle is:
+
+Retrieve selectively; don't blindly inject the corpus.
+
+26. Failure Handling
+
+Possible failures include:
+
+RAG unavailable
+Embedding failure
+Retrieval timeout
+No relevant chunks
+Malformed document
+Context overflow
+Permission failure
+Knowledge Manager failure
+
+The agent should return structured errors.
+
+For example:
+
+{
+  "status": "failed",
+  "error": {
+    "type": "retrieval_timeout",
+    "recoverable": true
+  }
+}
+
+Then:
+
+Retriever
+   ↓
+Supervisor
+   ↓
+Retry / alternative retrieval / user clarification
+
+Again, the Supervisor owns orchestration.
+
+27. Provenance
+
+The Retriever's provenance chain is arguably even more important than Quant's.
+
+For example:
+
+Finding
+ ↓
+Retrieved chunk
+ ↓
+Document
+ ↓
+Page
+ ↓
+Section
+ ↓
+Dataset
+
+This should be preserved throughout:
+
+Retriever
+ ↓
+Supervisor
+ ↓
+Validator
+ ↓
+Formatter
+ ↓
+User
+
+So the user can eventually see something like:
+
+Delivery delays were a recurring complaint. [Source: Customer Feedback, p. 14]
+
+while your internal system retains the full provenance chain.
+
+28. Retriever vs Validation Agent
+
+These agents have very different responsibilities.
+
+Retriever:
+
+"What does the available evidence say?"
+
+Validator:
+
+"Does the Supervisor's final answer correctly represent the available evidence and satisfy the user request?"
+
+For example:
+
+Retriever:
+"5 retrieved passages mention delivery delays."
+
+Supervisor:
+"Delivery delays were a recurring complaint."
+
+Validator:
+"Supported by the retrieved passages."
+29. Retriever vs Report Agent
+
+Similarly:
+
+Retriever
+    ↓
+Find qualitative evidence
+
+while:
+
+Report Agent
+    ↓
+Turn validated findings into a document
+
+The Report Agent shouldn't independently search the RAG system to discover new facts.
+
+It should use the validated analytical result.
+
+This maintains the same pipeline discipline:
+
+Evidence
+ ↓
+Analysis
+ ↓
+Validation
+ ↓
+Presentation
+30. Final Responsibility Definition
+
+I would define Agent 11 as:
+
+The Semantic Retriever / Qualitative Analyst is the analytical agent responsible for answering questions involving unstructured or semi-structured information by retrieving relevant evidence from authorized RAG-backed Dataset/Data Objects and synthesizing that evidence into structured, traceable qualitative findings. It handles document-based extraction, summarization, thematic analysis, qualitative comparison, and evidence-grounded question answering. It preserves source provenance and conflicting evidence, does not perform authoritative numerical computation, modify original data, directly modify RAG or Analytical State, orchestrate other agents, or produce the final user-facing response.
+
+31. Your Complete V1 Agent Architecture
+
+Now that we've gone through all 11 items you defined, your architecture is:
+
+                         ┌───────────────────┐
+                         │       USER        │
+                         └─────────┬─────────┘
+                                   │
+                                   ▼
+                         ┌───────────────────┐
+                         │     GATEWAY       │
+                         └─────────┬─────────┘
+                                   │
+                                   ▼
+                    ┌──────────────────────────┐
+                    │   INTERACTION AGENT     │
+                    │                          │
+                    │ Intent + Scope Check     │
+                    └────────────┬─────────────┘
+                                 │
+                    ┌────────────┴────────────┐
+                    │                         │
+             Non-Analytical               Analytical
+                    │                         │
+                    ▼                         ▼
+             RESPONSE                  ┌──────────────┐
+             FORMATTER                 │  SUPERVISOR  │
+                                      └──────┬───────┘
+                                             │
+                     ┌───────────────────────┼──────────────────────┐
+                     │                       │                      │
+                     ▼                       ▼                      ▼
+              DATA STRATEGIST             QUANT             SEMANTIC RETRIEVER
+                     │                       │                      │
+              "What can be             Computation             Unstructured
+                done?"                  / Statistics             Analysis
+                     │                       │                      │
+                     │                       ▼                      ▼
+                     │                Python / SQL             RAG / Knowledge
+                     │                  Sandbox                  Manager
+                     │                       │                      │
+                     └───────────────────────┼──────────────────────┘
+                                             │
+                                             ▼
+                                      SUPERVISOR
+                                             │
+                              ┌──────────────┼──────────────┐
+                              │              │              │
+                              ▼              ▼              ▼
+                        generate_chart   Report Agent    Other Tools
+                              │              │
+                              └──────┬───────┘
+                                     │
+                                     ▼
+                              ANALYTICAL RESULT
+                                     │
+                                     ▼
+                             VALIDATION AGENT
+                                     │
+                           ┌─────────┴─────────┐
+                           │                   │
+                         FAIL                PASS
+                           │                   │
+                           ▼                   ▼
+                      SUPERVISOR       RESPONSE FORMATTER
+                           │                   │
+                      Retry / Fix              │
+                           │                   ▼
+                           └──────────────►  USER
+
+With your supporting systems:
+
+                    ┌─────────────────────────────┐
+                    │     ANALYTICAL KNOWLEDGE    │
+                    │                             │
+                    │ Metadata                    │
+                    │ Analytical State/Whiteboard │
+                    │ RAG                         │
+                    └─────────────────────────────┘
+
+                    ┌─────────────────────────────┐
+                    │           MEMORY            │
+                    │                             │
+                    │ Global Memory                │
+                    │ Chat Memory                  │
+                    │ Recent Context               │
+                    └─────────────────────────────┘
+
+                    ┌─────────────────────────────┐
+                    │        MCP LAYER            │
+                    │     External Tool Calls      │
+                    └─────────────────────────────┘
+32. The Entire System in One Sentence
+
+You can now describe your V1 architecture very cleanly:
+
+The Interaction Agent determines whether a request is analytically relevant, the Supervisor orchestrates analytical execution, the Data Strategist advises on possible analytical approaches, Quant performs deterministic structured-data computation, the Semantic Retriever performs evidence-grounded unstructured-data analysis, native tools generate visualizations, the Report Agent produces requested documents, the Validation Agent independently judges the resulting analytical work, and the Response Formatter converts validated results into the final user-facing response.
+
+And the three fundamental execution paths are:
+
+STRUCTURED
+Dataset
+  ↓
+Supervisor
+  ↓
+Quant
+  ↓
+Computed Evidence
+UNSTRUCTURED
+Documents
+  ↓
+RAG
+  ↓
+Semantic Retriever
+  ↓
+Qualitative Evidence
+COMBINED
+Structured Evidence
+       +
+Qualitative Evidence
+       ↓
+    Supervisor
+       ↓
+   Validation
+       ↓
+Response Formatter

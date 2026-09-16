@@ -182,4 +182,4 @@ Instead of talking to a Chart Agent, the Supervisor simply calls a native tool. 
     Input: The vector index (RAG) of parsed text (from PDFs or Word docs) and the analytical question.
     Action: It performs similarity searches, reads chunks of text, and synthesizes answers based only on the retrieved context.
     Output: Extracted facts, summaries, or citations.
-    Why it exists: You cannot query a 50-page policy document with a SQL JOIN. You need semantic search.
+    Why it exists: You cannot query a 50-page policy document with a SQL JOIN. You need semantic search.    

@@ -1,0 +1,66 @@
+Context Access Matrix - 
+1. Interaction Agent (The Router)
+Allowed: Recent conversation context, Relevant Chat Memory
+
+Blocked: Everything else.
+
+Why: It only needs to read the last few messages to parse the user's immediate intent (e.g., "Yes, do that" refers to the previous message). It does not need metadata or analytical states to simply route a request.
+
+2. Supervisor Agent (The Orchestrator)
+Allowed: Recent conversation context (the parsed goal), Relevant Chat Memory, Dataset Metadata, Analytical State, Relevant Global Memory
+
+Blocked: RAG information (raw chunks)
+
+Why: As the brain, it needs the widest view. It needs metadata to plan, the state to track progress, and global memory to ensure it respects user constraints (e.g., "never use SQL"). However, it should not read raw RAG vector chunks—it relies on the Semantic Retriever to summarize those.
+
+3. Memory Manager Agent (The Background Watcher)
+Allowed: Recent conversation context, Relevant Global Memory
+
+Blocked: Everything else.
+
+Why: It watches the raw conversation flow to extract new facts (e.g., "User just said they hate pie charts") and reads the existing Global Memory to see if that fact needs to be updated or added.
+
+5. Data Strategist Agent (The Ideator)
+Allowed: Dataset Metadata, Relevant Global Memory
+
+Blocked: Analytical State, RAG information, Chat Memory
+
+Why: To brainstorm analysis ideas, it only needs to know what columns/data types exist (Metadata) and who the user is/what their industry is (Global Memory). It does not need the active math state.
+
+7. Report Agent (The Document Mimic)
+Allowed: Analytical State (specifically the established_facts), Relevant Global Memory
+
+Blocked: Recent conversation context, Dataset Metadata
+
+Why: It is handed the finalized facts by the Supervisor and the formatting rules by Global Memory. It does not need to read the raw database schema or the user's chat history to generate a Word document.
+
+8. Validation Agent (The Judge)
+Allowed: Recent conversation context (the original prompt), Relevant Global Memory (user rules), Analytical State (the draft answer)
+
+Blocked: Dataset Metadata, Relevant Chat Memory
+
+Why: A judge only needs to see three things: the user's rule (Global Memory), the user's request (Recent Context), and the Supervisor's submitted work (Analytical State). Everything else distracts the judge.
+
+9. Response Formatter Agent (The Presenter)
+Allowed: Analytical State (final facts), Relevant Global Memory, Recent conversation context
+
+Blocked: Dataset Metadata, RAG information
+
+Why: It needs the final facts to present, the global memory to know the user's preferred tone (e.g., formal vs. casual), and the recent context to reply naturally to what the user just asked.
+
+10. Code Executor (The Quant)
+Allowed: Dataset Metadata, Analytical State (active filters/goals only)
+
+Blocked: Relevant Chat Memory, Recent conversation context, Relevant Global Memory, RAG information
+
+Why: This is critical. Do not give the Code Executor conversational history or user preferences. It is a math engine. It only needs the database schema (Metadata) and the active filters (Analytical State) to write strict Pandas/SQL code.
+
+11. Semantic Retriever (The Qualitative Analyst)
+Allowed: RAG information, Analytical State (the search goal)
+
+Blocked: Dataset Metadata, Relevant Chat Memory, Relevant Global Memory
+
+Why: It only needs the goal from the Supervisor and the retrieved text chunks from the vector database. It reads the text, extracts the answer, and passes a clean summary back to the Supervisor.
+
+The Golden Rule of Context Routing
+Your application backend (the Python/Node server managing the agents) is responsible for building these specific context blocks. When the Supervisor delegates to the Code Executor, your backend must physically strip out the Chat Memory and Global Memory strings before injecting the prompt into the Code Executor's LLM. This strict context pruning is what prevents context bloat, reduces API costs, and eliminates hallucinated code.

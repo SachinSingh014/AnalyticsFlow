@@ -187,3 +187,52 @@ Here is exactly what your database log will look like for a single Trace when a 
 - Action: update_global_memory
 - Result: "No new user preferences detected." 
 *(Because this is attached to the same Trace_ID, it is grouped with the main request, even though it ran asynchronously).*
+
+---
+
+## 4. The Standardized Log Format (JSON)
+Every time an agent thinks, a tool runs, or a background process updates memory, your middleware saves one JSON object that looks exactly like this:
+
+```json
+{
+  "trace_id": "req_8472_abc",
+  "span_id": "span_9101_xyz",
+  "parent_span_id": "span_1234_def",
+  "timestamp": "2026-09-16T13:05:25.000Z",
+  "agent": "Code Executor",
+  "action_type": "TOOL_CALL",
+  "action_name": "execute_python",
+  "status": "SUCCESS",
+  "attributes": {
+    "input_payload": "df.groupby('region')['revenue'].sum()",
+    "output_payload": "[{\"region\": \"NA\", \"rev\": 500000}, {\"region\": \"EMEA\", \"rev\": 300000}]",
+    "latency_ms": 1420,
+    "tokens_prompt": 850,
+    "tokens_completion": 45
+  },
+  "error": null
+}
+```
+
+## Why These Specific Fields Matter
+This isn't just a random list of keys. This specific schema is designed to solve the exact problems that cause multi-agent systems to fail.
+
+### 1. The `trace_id` (The Global Link)
+This is the most important field. When the user clicks "Send", you generate one `trace_id`. Every single log that happens because of that user's message gets the exact same `trace_id`. This allows you to query your database for `WHERE trace_id = 'req_8472'` and see the entire lifecycle of that specific chat turn, from intent parsing all the way to background memory updates.
+
+### 2. `span_id` and `parent_span_id` (The Waterfall)
+Agents delegate work to other agents. The Supervisor (Parent) calls the Code Executor (Child).
+- When the Supervisor starts thinking, it gets a `span_id`.
+- When it calls the Code Executor, the Code Executor gets its own `span_id`, but it lists the Supervisor's ID as the `parent_span_id`.
+
+This mathematical relationship allows debugging tools to draw a visual "waterfall" tree, showing you exactly who called whom.
+
+### 3. `action_type` and `action_name`
+You must strictly categorize what is happening.
+- `action_type` should be an ENUM: `AGENT_THINKING`, `TOOL_CALL`, `STATE_UPDATE`, or `BACKGROUND_PROCESS`.
+- `action_name` is the specific function (e.g., `execute_python`, `update_global_memory`).
+
+### 4. The `attributes` Object (The Payload & Costs)
+This is where you store the actual data.
+- You must log the exact `input_payload` (what the agent was told to do) and the `output_payload` (what the tool returned).
+- **Crucially:** You must log `latency_ms` and token counts here. If your system starts feeling slow, you can run a quick query to see exactly which agent is burning tokens or hanging on API calls.

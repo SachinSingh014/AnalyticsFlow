@@ -10,7 +10,7 @@ from src.schemas.state_models import AgentState
 from src.agents.interaction import interaction_node
 from src.agents.supervisor import supervisor_node
 from src.agents.response_formatter import formatter_node
-from src.core.middleware import start_trace
+from src.core.middleware import start_trace, set_root_span
 
 def route_interaction(state: AgentState) -> str:
     """
@@ -91,8 +91,12 @@ def main():
             if not user_input:
                 continue
                 
-            # Generate a fresh trace_id for this user request
+            # Generate a fresh trace_id and a global root span for this request.
+            # All LangGraph nodes will inherit root_span_id as their parent,
+            # ensuring the waterfall is properly linked end-to-end.
             trace_id = start_trace()
+            root_span_id = f"span_root_{trace_id[-8:]}"
+            set_root_span(root_span_id)
             print(f"\n[System: Routing request through Interaction Agent...]")
             print(f"[Trace ID: {trace_id}]\n")
             

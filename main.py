@@ -10,6 +10,7 @@ from src.schemas.state_models import AgentState
 from src.agents.interaction import interaction_node
 from src.agents.supervisor import supervisor_node
 from src.agents.response_formatter import formatter_node
+from src.core.middleware import start_trace
 
 def route_interaction(state: AgentState) -> str:
     """
@@ -90,7 +91,10 @@ def main():
             if not user_input:
                 continue
                 
-            print("\n[System: Routing request through Interaction Agent...]\n")
+            # Generate a fresh trace_id for this user request
+            trace_id = start_trace()
+            print(f"\n[System: Routing request through Interaction Agent...]")
+            print(f"[Trace ID: {trace_id}]\n")
             
             # Initialize the state
             initial_state = {

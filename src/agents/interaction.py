@@ -3,6 +3,7 @@ from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from src.schemas.state_models import AgentState
 from src.schemas.envelopes import InteractionClassification
+from src.core.middleware import capture_event
 
 # Define the system prompt for the Interaction Agent
 INTERACTION_SYSTEM_PROMPT = """You are the Interaction Agent for a Data Analysis Multi-Agent system.
@@ -13,6 +14,7 @@ Your job is to act as a strict gateway. You receive a user's prompt and must cla
 You must output a strict JSON classification based on the provided schema.
 """
 
+@capture_event(agent_name="InteractionAgent", action_type="AGENT_THINKING")
 def interaction_node(state: AgentState) -> AgentState:
     """
     LangGraph node for the Interaction Agent.

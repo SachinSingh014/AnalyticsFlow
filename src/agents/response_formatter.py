@@ -1,6 +1,7 @@
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from src.schemas.state_models import AgentState
+from src.core.middleware import capture_event
 
 FORMATTER_SYSTEM_PROMPT = """You are the Response Formatter for a Data Analysis Multi-Agent system.
 The user asked a question that was rejected because it is out of domain.
@@ -9,6 +10,7 @@ Your job is to write a polite, concise, and professional response to the user ex
 Do not mention "internal systems", "JSON", or "agents". Speak directly as the AI assistant.
 """
 
+@capture_event(agent_name="ResponseFormatter", action_type="AGENT_THINKING")
 def formatter_node(state: AgentState) -> AgentState:
     """
     LangGraph node for the Response Formatter Agent.

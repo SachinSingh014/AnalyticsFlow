@@ -129,22 +129,22 @@ Given the user's goal and the available dataset metadata, identify meaningful an
 ## Output Format:
 Return a single valid JSON object. Use EXACTLY this structure:
 
-{
-  "dataset_assessment": {
+{{
+  "dataset_assessment": {{
     "type": "structured_tabular",
     "summary": "One sentence describing the dataset content."
-  },
+  }},
   "recommended_operations": [
-    {
+    {{
       "operation": "Short analysis name",
       "reason": "Why this is supported by the available columns.",
       "priority": "high",
       "required_data": ["column_a", "column_b"]
-    }
+    }}
   ],
   "status": "success",
   "reason": null
-}
+}}
 
 Rules:
 - "priority" must be one of: "high", "medium", "low".

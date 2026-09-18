@@ -1706,3 +1706,52 @@ Production quality comes from:
 - Replaceable infrastructure
 
 The technology stack should support those properties rather than become the architecture itself.
+
+
+# 50. AnalyticsFlow Storage Architecture: Redis + NoSQL
+
+This architecture completely separates transient state management from persistent storage. By routing high-frequency graph transitions through Redis and mapping strict Pydantic JSON schemas directly into a NoSQL document store, AnalyticsFlow eliminates ORM overhead and API latency bottlenecks.
+
+## 1. Redis: The High-Speed State Engine
+
+Redis operates entirely in RAM, handling the sub-millisecond read/writes required by the LangGraph orchestrator and the active chat session.
+
+### Layer 1: Recent Memory (Sliding Window)
+
+- **Data Structure:** Redis List.
+- **Mechanism:** When a new user or agent message is generated, the backend executes an `LPUSH`. To enforce the strict 6-message context limit, it immediately follows with an `RPOP` to evict the oldest message.
+- **Lifespan:** Ephemeral. Cleared when the session ends or TTL expires.
+
+### The Analytical State (LangGraph Checkpointer)
+
+- **Data Structure:** Redis Key-Value (Serialized JSON).
+- **Mechanism:** Using LangGraph's native `RedisSaver`, the `WhiteboardState` object is serialized and pushed to Redis at every node transition (e.g., Interaction → Supervisor). This guarantees the Supervisor always reads the latest facts instantly without disk I/O.
+- **Lifespan:** Persists during the active analytical task. Resets when the task is marked as completed.
+
+### Background Task Queuing
+
+- **Data Structure:** Redis Pub/Sub or Streams.
+- **Mechanism:** Messages evicted from Layer 1 are dropped into a Redis queue. A background Python worker immediately picks them up to execute the Layer 2 summarization LLM call asynchronously.
+
+## 2. NoSQL: The Persistent Storage Layer
+
+A document database natively stores JSON. This eliminates translation layers between your Pydantic schemas, agent JSON envelopes, and the database.
+
+### Layer 2: Chat Memory (Rolling Session Summary)
+
+- **Schema:** `{ session_id: "xyz", current_summary: "...", last_updated: "ISO-8601" }`
+- **Mechanism:** The background summarization worker fetches the active summary by `session_id`, generates the delta summary, and overwrites the document field.
+- **Lifespan:** Persistent. Kept until the user explicitly deletes the thread.
+
+### Layer 3: Global Memory (The Memory Manager)
+
+- **Schema:** `{ user_id: "123", preferences: { formatting: "...", constraints: "..." } }`
+- **Mechanism:** The Memory Manager agent uses the `$set` operator to instantly overwrite specific preference keys (e.g., updating `chart_style` from "pie" to "bar"). This prevents contradictory rules from stacking up over time.
+- **Lifespan:** Permanent. Injected into the Supervisor's prompt payload at the start of every new session.
+
+## 3. Telemetry & Middleware Logging
+
+Your OpenTelemetry trace and span logs are naturally suited for a document database because payloads vary wildly depending on the agent.
+
+- **Implementation:** The `@capture_event` Python decorator dumps the `input_payload` and `output_payload` dictionaries directly into a `telemetry_logs` collection.
+- **Query Advantage:** NoSQL indexes nested JSON natively. You can query `db.telemetry_logs.find({ "agent": "CodeExecutor", "attributes.latency_ms": { $gt: 2000 } })` to instantly surface bottlenecks without complex SQL joins.

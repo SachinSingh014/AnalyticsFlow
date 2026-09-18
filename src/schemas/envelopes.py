@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import List, Literal, Optional
+from typing import List, Literal, Optional, Any, Dict
 
 # ---------------------------------------------------------
 # Interaction Agent Envelopes
@@ -22,10 +22,84 @@ class InteractionClassification(BaseModel):
         description="Must be 'execute_analytical_goal' for data analysis tasks, or 'reject_out_of_domain' for unrelated questions."
     )
     analytical_payload: Optional[InteractionToSupervisorPayload] = Field(
-        default=None, 
+        default=None,
         description="Populate this if action_type is 'execute_analytical_goal'."
     )
     rejection_payload: Optional[InteractionToFormatterPayload] = Field(
-        default=None, 
+        default=None,
         description="Populate this if action_type is 'reject_out_of_domain'."
+    )
+
+
+# ---------------------------------------------------------
+# Supervisor → Sub-Agent Delegation Envelopes
+# ---------------------------------------------------------
+
+class SupervisorToCodeExecutorPayload(BaseModel):
+    """Supervisor delegates a Pandas/DuckDB computation task to the Code Executor."""
+    analytical_goal: str = Field(description="The specific sub-task to compute (e.g., 'calculate average salary by department').")
+    dataset_references: List[str] = Field(description="List of dataset filenames/IDs relevant to this task.")
+    required_columns: List[str] = Field(description="The specific columns needed for this operation.")
+    filters: Dict[str, Any] = Field(default_factory=dict, description="Any filters to apply before computation.")
+    whiteboard_context: Optional[str] = Field(default=None, description="Read-only JSON whiteboard snapshot injected as context.")
+
+class SupervisorToValidatorPayload(BaseModel):
+    """Supervisor sends a draft answer to the Validation Agent for grading."""
+    analytical_goal: str = Field(description="The original goal the answer is attempting to solve.")
+    established_facts: List[str] = Field(description="The hard numbers / facts produced by the Code Executor.")
+    draft_answer: str = Field(description="The Supervisor's draft synthesis of the answer.")
+
+class SupervisorToFormatterPayload(BaseModel):
+    """Supervisor passes validated facts to the Response Formatter for final rendering."""
+    analytical_goal: str = Field(description="The analytical goal that has been completed.")
+    validated_facts: List[str] = Field(description="The verified facts/numbers to present to the user.")
+    chart_paths: List[str] = Field(default_factory=list, description="Paths to any generated chart images.")
+    output_format_hint: Optional[str] = Field(default=None, description="Any formatting hints (e.g., 'use a table').")
+
+
+# ---------------------------------------------------------
+# Supervisor Decision Schema
+# The LLM must choose ONE action per reasoning turn.
+# This enforces a single, deterministic decision at each step.
+# ---------------------------------------------------------
+
+class WhiteboardUpdate(BaseModel):
+    """Used when the Supervisor needs to update the analytical state before delegating."""
+    field: Literal["current_goal", "active_datasets", "applied_filters", "established_facts", "current_blockers", "status"] = Field(
+        description="The specific whiteboard slot to overwrite."
+    )
+    value: Any = Field(description="The new value to write into that slot.")
+
+class SupervisorDecision(BaseModel):
+    """
+    The strictly typed output of the Supervisor's reasoning turn.
+    The LLM must choose exactly ONE action per invocation.
+    """
+    reasoning: str = Field(
+        description="A brief internal monologue (1-3 sentences) explaining the decision."
+    )
+    action: Literal[
+        "update_whiteboard",
+        "delegate_to_code_executor",
+        "delegate_to_validator",
+        "delegate_to_formatter",
+        "task_complete"
+    ] = Field(
+        description="The single action to take this turn."
+    )
+    whiteboard_update: Optional[WhiteboardUpdate] = Field(
+        default=None,
+        description="Populate ONLY if action is 'update_whiteboard'."
+    )
+    code_executor_payload: Optional[SupervisorToCodeExecutorPayload] = Field(
+        default=None,
+        description="Populate ONLY if action is 'delegate_to_code_executor'."
+    )
+    validator_payload: Optional[SupervisorToValidatorPayload] = Field(
+        default=None,
+        description="Populate ONLY if action is 'delegate_to_validator'."
+    )
+    formatter_payload: Optional[SupervisorToFormatterPayload] = Field(
+        default=None,
+        description="Populate ONLY if action is 'delegate_to_formatter'."
     )

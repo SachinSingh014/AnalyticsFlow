@@ -1,13 +1,23 @@
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from src.schemas.state_models import AgentState
+from src.schemas.envelopes import InteractionToFormatterPayload, SupervisorToFormatterPayload
 from src.core.middleware import capture_event
 
-FORMATTER_SYSTEM_PROMPT = """You are the Response Formatter for a Data Analysis Multi-Agent system.
+# Prompt for Out-of-Domain Rejections
+REJECTION_SYSTEM_PROMPT = """You are the Response Formatter for a Data Analysis Multi-Agent system.
 The user asked a question that was rejected because it is out of domain.
 You will receive the 'rejection_reason' and a 'suggested_redirect'.
 Your job is to write a polite, concise, and professional response to the user explaining why we cannot fulfill the request, and suggesting what they can ask instead.
 Do not mention "internal systems", "JSON", or "agents". Speak directly as the AI assistant.
+"""
+
+# Prompt for Successful Analytical Results
+SUCCESS_SYSTEM_PROMPT = """You are the Response Formatter for a Data Analysis Multi-Agent system.
+The analytical task is complete. You will receive the original goal and the verified facts/numbers calculated by the system.
+Your job is to write a clear, professional, and confident response to the user presenting these facts.
+If there are formatting hints (like 'use a table'), follow them.
+Do not mention "agents", "Supervisor", or "JSON". Just give the user the answer cleanly.
 """
 
 @capture_event(agent_name="ResponseFormatter", action_type="AGENT_THINKING")
@@ -21,27 +31,39 @@ def formatter_node(state: AgentState) -> AgentState:
     if not payload:
         return {"final_response": "I'm sorry, but I cannot assist with that request. I am specialized in data analytics."}
         
-    rejection_reason = payload.rejection_reason
-    suggested_redirect = payload.suggested_redirect
-    
     # Initialize the Groq model
     llm = ChatGroq(
         model="openai/gpt-oss-20b", 
         temperature=0.7 # A bit of temperature for natural language formulation
     )
     
-    prompt = ChatPromptTemplate.from_messages([
-        ("system", FORMATTER_SYSTEM_PROMPT),
-        ("human", "Rejection Reason: {reason}\nSuggested Redirect: {redirect}")
-    ])
-    
-    chain = prompt | llm
-    
-    response = chain.invoke({
-        "reason": rejection_reason,
-        "redirect": suggested_redirect
-    })
-    
-    return {
-        "final_response": response.content
-    }
+    # --- Route 1: Out of Domain Rejection ---
+    if isinstance(payload, InteractionToFormatterPayload):
+        prompt = ChatPromptTemplate.from_messages([
+            ("system", REJECTION_SYSTEM_PROMPT),
+            ("human", "Rejection Reason: {reason}\nSuggested Redirect: {redirect}")
+        ])
+        chain = prompt | llm
+        response = chain.invoke({
+            "reason": payload.rejection_reason,
+            "redirect": payload.suggested_redirect
+        })
+        return {"final_response": response.content}
+        
+    # --- Route 2: Successful Analytical Result ---
+    elif isinstance(payload, SupervisorToFormatterPayload):
+        prompt = ChatPromptTemplate.from_messages([
+            ("system", SUCCESS_SYSTEM_PROMPT),
+            ("human", "Analytical Goal: {goal}\nValidated Facts: {facts}\nFormatting Hint: {hint}")
+        ])
+        chain = prompt | llm
+        response = chain.invoke({
+            "goal": payload.analytical_goal,
+            "facts": "\n".join(payload.validated_facts) if payload.validated_facts else "No facts found.",
+            "hint": payload.output_format_hint or "None"
+        })
+        return {"final_response": response.content}
+        
+    # --- Fallback ---
+    else:
+        return {"final_response": "I'm sorry, I encountered an unexpected error while formatting the response."}

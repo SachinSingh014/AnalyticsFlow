@@ -6,77 +6,147 @@ from dotenv import load_dotenv
 from langgraph.graph import StateGraph, START, END
 
 # Import schemas and nodes
-from src.schemas.state_models import AgentState
+from src.schemas.state_models import AgentState, WhiteboardState
 from src.agents.interaction import interaction_node
 from src.agents.supervisor import supervisor_node
+from src.agents.code_executor import code_executor_node
+from src.agents.validation import validation_node
 from src.agents.response_formatter import formatter_node
 from src.core.middleware import start_trace, set_root_span
 
+# ---------------------------------------------------------
+# Routing Functions (Conditional Edges)
+# ---------------------------------------------------------
+
 def route_interaction(state: AgentState) -> str:
-    """
-    Conditional edge routing logic based on the Interaction Agent's decision.
-    """
+    """Route after Interaction Agent: analytical goals go to Supervisor, rejections to Formatter."""
     action = state.get("action_type")
     if action == "execute_analytical_goal":
         return "supervisor"
     elif action == "reject_out_of_domain":
         return "formatter"
-    else:
-        # Fallback just in case
-        return "formatter"
+    return "formatter"  # Fallback
 
-def build_graph() -> StateGraph:
+
+def route_supervisor(state: AgentState) -> str:
     """
-    Builds the LangGraph workflow.
+    Route after Supervisor decision.
+    The Supervisor emits one of these action_types per turn:
+      - supervisor_loop          → loop back to Supervisor (after whiteboard update or child return)
+      - delegate_to_code_executor → route to Code Executor
+      - delegate_to_validator    → route to Validation Agent
+      - delegate_to_formatter    → route to Response Formatter
+      - task_complete            → end the graph
     """
+    action = state.get("action_type")
+    if action == "supervisor_loop":
+        return "supervisor"
+    elif action == "delegate_to_code_executor":
+        return "code_executor"
+    elif action == "delegate_to_validator":
+        return "validator"
+    elif action == "delegate_to_formatter":
+        return "formatter"
+    elif action == "task_complete":
+        return END
+    return END  # Fallback
+
+
+def route_child_agent(state: AgentState) -> str:
+    """
+    After Code Executor or Validator completes, always return to Supervisor for evaluation.
+    """
+    action = state.get("action_type")
+    if action == "supervisor_loop":
+        return "supervisor"
+    return "supervisor"
+
+
+# ---------------------------------------------------------
+# Graph Builder
+# ---------------------------------------------------------
+
+def build_graph():
+    """Builds and compiles the full LangGraph workflow."""
     workflow = StateGraph(AgentState)
-    
-    # Add nodes
+
+    # Add all nodes
     workflow.add_node("interaction", interaction_node)
     workflow.add_node("supervisor", supervisor_node)
+    workflow.add_node("code_executor", code_executor_node)
+    workflow.add_node("validator", validation_node)
     workflow.add_node("formatter", formatter_node)
-    
-    # Add edges
+
+    # Entry point
     workflow.add_edge(START, "interaction")
-    
-    # Conditional routing from interaction
+
+    # Interaction → Supervisor or Formatter
     workflow.add_conditional_edges(
         "interaction",
         route_interaction,
         {
             "supervisor": "supervisor",
-            "formatter": "formatter"
+            "formatter": "formatter",
         }
     )
-    
-    # Finish edges
-    workflow.add_edge("supervisor", END)
+
+    # Supervisor → dynamic routing
+    workflow.add_conditional_edges(
+        "supervisor",
+        route_supervisor,
+        {
+            "supervisor": "supervisor",       # Self-loop for whiteboard updates
+            "code_executor": "code_executor",
+            "validator": "validator",
+            "formatter": "formatter",
+            END: END,
+        }
+    )
+
+    # Code Executor → back to Supervisor
+    workflow.add_conditional_edges(
+        "code_executor",
+        route_child_agent,
+        {"supervisor": "supervisor"}
+    )
+
+    # Validator → back to Supervisor
+    workflow.add_conditional_edges(
+        "validator",
+        route_child_agent,
+        {"supervisor": "supervisor"}
+    )
+
+    # Formatter → End
     workflow.add_edge("formatter", END)
-    
+
     return workflow.compile()
 
+
+# ---------------------------------------------------------
+# CLI Entry Point
+# ---------------------------------------------------------
+
 def main():
-    # Load environment variables (.env)
     load_dotenv()
-    
-    # Ensure GROQ API key is present
+
     if not os.getenv("GROQ_API_KEY"):
         print("Error: GROQ_API_KEY not found in environment or .env file.")
         sys.exit(1)
-        
+
     print("Compiling LangGraph Workflow...")
     app = build_graph()
-    
+
     while True:
-        print("\n" + "="*50)
+        print("\n" + "=" * 50)
         print(" DataAnalysisAgent V1 - Main Menu")
-        print("="*50)
+        print("=" * 50)
         print("1. New Chat")
         print("2. Resume Old Chat (Not Available)")
         print("3. Exit")
-        
+
         choice = input("\nEnter your choice (1-3): ").strip()
-        
+
         if choice == "3":
             print("Exiting. Goodbye!")
             break
@@ -85,37 +155,40 @@ def main():
             continue
         elif choice == "1":
             print("\nHello, how can I help you today?")
-            
-            # Simple interaction loop for a single query (for now)
+
             user_input = input("You: ").strip()
             if not user_input:
                 continue
-                
-            # Generate a fresh trace_id and a global root span for this request.
-            # All LangGraph nodes will inherit root_span_id as their parent,
-            # ensuring the waterfall is properly linked end-to-end.
+
+            # Start a fresh trace and set a graph-level root span
             trace_id = start_trace()
             root_span_id = f"span_root_{trace_id[-8:]}"
             set_root_span(root_span_id)
+
             print(f"\n[System: Routing request through Interaction Agent...]")
             print(f"[Trace ID: {trace_id}]\n")
-            
-            # Initialize the state
-            initial_state = {
-                "user_original_prompt": user_input
+
+            # Initialise the graph state — whiteboard starts fresh per chat
+            initial_state: AgentState = {
+                "user_original_prompt": user_input,
+                "action_type": None,
+                "payload": None,
+                "whiteboard": WhiteboardState(),
+                "final_response": None,
             }
-            
+
             try:
-                # Invoke the LangGraph workflow
-                result_state = app.invoke(initial_state)
-                
-                # Print the final response
+                result_state = app.invoke(
+                    initial_state,
+                    config={"recursion_limit": 20}  # Safety cap on Supervisor loops
+                )
                 print("Agent:", result_state.get("final_response", "No response generated."))
             except Exception as e:
                 print(f"An error occurred during graph execution: {e}")
-                
+
         else:
             print("Invalid choice. Please select 1, 2, or 3.")
+
 
 if __name__ == "__main__":
     main()

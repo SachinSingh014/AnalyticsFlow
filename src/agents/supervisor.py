@@ -1,12 +1,229 @@
-from src.schemas.state_models import AgentState
+"""
+src/agents/supervisor.py
+
+The Supervisor Agent — the central orchestrator of the analytical workflow.
+
+Responsibilities:
+  1. Understand the structured analytical goal received from the Interaction Agent.
+  2. Manage the JSON Whiteboard (the sole editor).
+  3. Build and execute a dynamic analytical plan via strict JSON delegation envelopes.
+  4. Route to Code Executor, Validator, or Response Formatter based on what's needed.
+  5. Determine when the task is complete.
+
+The Supervisor does NOT:
+  - Handle user-facing conversation (that's the Interaction Agent).
+  - Execute Python/SQL code directly (that's the Code Executor).
+  - Write the final response prose (that's the Response Formatter).
+"""
+
+import json
+import re
+from langchain_groq import ChatGroq
+from langchain_core.prompts import ChatPromptTemplate
+from src.schemas.state_models import AgentState, WhiteboardState
+from src.schemas.envelopes import (
+    InteractionToSupervisorPayload,
+    SupervisorDecision,
+)
 from src.core.middleware import capture_event
+
+# ---------------------------------------------------------
+# System Prompt
+# ---------------------------------------------------------
+
+SUPERVISOR_SYSTEM_PROMPT = """You are the Supervisor Agent in a Data Analysis Multi-Agent System.
+
+Your ONLY job is to ORCHESTRATE — you do not write code, you do not write final responses.
+You receive a structured analytical goal and must decide the SINGLE BEST next action.
+
+## Your Available Actions:
+1. **update_whiteboard**: Update one fixed slot in the analytical state (do this to log the goal, set status, record facts).
+2. **delegate_to_code_executor**: Delegate a math/computation/Python/SQL task. Use when you need data calculated.
+3. **delegate_to_validator**: Send a draft answer for quality grading. Use after facts are established.
+4. **delegate_to_formatter**: Pass validated facts to be rendered as a user-facing answer. Use as the final step.
+5. **task_complete**: Signal that nothing more needs to be done (use ONLY if formatter has already been called).
+
+## The JSON Whiteboard (Your State — Read/Write):
+{whiteboard}
+
+## Analytical Goal Received:
+Goal: {goal}
+Original Prompt: {original_prompt}
+Detected Constraints: {constraints}
+
+## Established Facts So Far:
+{established_facts}
+
+## Current Status:
+{status}
+
+## Instructions:
+- Output a single JSON object.
+- ALWAYS start by setting the whiteboard `current_goal` if it is null.
+- After recording the goal, delegate to `code_executor` or `formatter` depending on the task.
+- For V1, if no datasets are loaded, delegate directly to `formatter` with the established facts.
+- Be concise in your reasoning field (1-3 sentences).
+- The JSON object must match this schema perfectly:
+{schema_instructions}
+"""
+
+# ---------------------------------------------------------
+# Helper: serialize whiteboard for prompt injection
+# ---------------------------------------------------------
+
+def _whiteboard_to_str(wb: WhiteboardState) -> str:
+    if wb is None:
+        return "{}"
+    return json.dumps(wb.model_dump(), indent=2)
+
+# ---------------------------------------------------------
+# Supervisor Node
+# ---------------------------------------------------------
 
 @capture_event(agent_name="Supervisor", action_type="AGENT_THINKING")
 def supervisor_node(state: AgentState) -> AgentState:
     """
-    LangGraph node for the Supervisor Agent (Placeholder).
+    LangGraph node for the Supervisor Agent.
+
+    Each invocation performs ONE decision:
+    - update_whiteboard   → mutates whiteboard, loops back to supervisor
+    - delegate_to_*       → routes to a child agent node
+    - task_complete       → ends the graph
     """
-    # For now, simply return a hardcoded response indicating it's under construction.
-    return {
-        "final_response": "Supervisor not available yet. (Data Analysis pipeline under construction)"
-    }
+
+    # --- Extract incoming payload ---
+    payload = state.get("payload")
+    whiteboard: WhiteboardState = state.get("whiteboard") or WhiteboardState()
+
+    # Unpack the goal from the Interaction Agent's payload
+    if isinstance(payload, InteractionToSupervisorPayload):
+        goal = payload.extracted_goal
+        original_prompt = payload.user_original_prompt
+        constraints = ", ".join(payload.detected_constraints) if payload.detected_constraints else "None"
+    else:
+        # May be a return payload from a sub-agent (code executor result, etc.)
+        goal = whiteboard.current_goal or "Unknown goal"
+        original_prompt = state.get("user_original_prompt", "")
+        constraints = "None"
+
+    established_facts = whiteboard.established_facts or []
+
+    # --- Build the LLM ---
+    # We use JSON mode to force valid JSON, avoiding LangChain parser quirks
+    llm = ChatGroq(
+        model="openai/gpt-oss-20b",
+        temperature=0.0,
+        model_kwargs={"response_format": {"type": "json_object"}}
+    )
+
+    prompt = ChatPromptTemplate.from_messages([
+        ("system", SUPERVISOR_SYSTEM_PROMPT),
+        ("human", "Make your decision now.")
+    ])
+
+    chain = prompt | llm
+
+    # Inject the JSON schema instructions
+    schema_str = json.dumps(SupervisorDecision.model_json_schema(), indent=2)
+
+    raw_response = chain.invoke({
+        "whiteboard": _whiteboard_to_str(whiteboard),
+        "goal": goal,
+        "original_prompt": original_prompt,
+        "constraints": constraints,
+        "established_facts": json.dumps(established_facts),
+        "status": whiteboard.status,
+        "schema_instructions": schema_str,
+    })
+
+    # Robustly parse the output (strip markdown fences if they exist)
+    content = raw_response.content.strip()
+    if content.startswith("```"):
+        # Extract between the backticks
+        match = re.search(r"```(?:json)?(.*?)```", content, re.DOTALL)
+        if match:
+            content = match.group(1).strip()
+
+    try:
+        parsed_json = json.loads(content)
+        decision = SupervisorDecision.model_validate(parsed_json)
+    except Exception as e:
+        # Return a fallback gracefully so the system doesn't crash
+        return {
+            "action_type": "task_complete",
+            "final_response": f"Supervisor JSON parsing failed: {e}. Raw Output: {content[:100]}..."
+        }
+
+    # --- Apply the decision ---
+
+    # Action 1: Update Whiteboard
+    if decision.action == "update_whiteboard" and decision.whiteboard_update:
+        update = decision.whiteboard_update
+        wb_dict = whiteboard.model_dump()
+
+        # Overwrite the specific slot
+        wb_dict[update.field] = update.value
+        new_whiteboard = WhiteboardState(**wb_dict)
+
+        return {
+            "whiteboard": new_whiteboard,
+            "action_type": "supervisor_loop",  # Signals graph to loop back to supervisor
+        }
+
+    # Action 2: Delegate to Code Executor
+    elif decision.action == "delegate_to_code_executor" and decision.code_executor_payload:
+        # Inject read-only whiteboard context into the payload
+        payload_with_context = decision.code_executor_payload
+        payload_with_context.whiteboard_context = _whiteboard_to_str(whiteboard)
+
+        # Update whiteboard status
+        wb_dict = whiteboard.model_dump()
+        wb_dict["status"] = "executing_code"
+        new_whiteboard = WhiteboardState(**wb_dict)
+
+        return {
+            "whiteboard": new_whiteboard,
+            "action_type": "delegate_to_code_executor",
+            "payload": payload_with_context,
+        }
+
+    # Action 3: Delegate to Validator
+    elif decision.action == "delegate_to_validator" and decision.validator_payload:
+        wb_dict = whiteboard.model_dump()
+        wb_dict["status"] = "synthesizing"
+        new_whiteboard = WhiteboardState(**wb_dict)
+
+        return {
+            "whiteboard": new_whiteboard,
+            "action_type": "delegate_to_validator",
+            "payload": decision.validator_payload,
+        }
+
+    # Action 4: Delegate to Formatter (final step)
+    elif decision.action == "delegate_to_formatter" and decision.formatter_payload:
+        wb_dict = whiteboard.model_dump()
+        wb_dict["status"] = "complete"
+        new_whiteboard = WhiteboardState(**wb_dict)
+
+        return {
+            "whiteboard": new_whiteboard,
+            "action_type": "delegate_to_formatter",
+            "payload": decision.formatter_payload,
+        }
+
+    # Action 5: Task Complete
+    elif decision.action == "task_complete":
+        return {
+            "action_type": "task_complete",
+            "final_response": "Analysis complete.",
+        }
+
+    # Fallback: something unexpected happened — log and fail gracefully
+    else:
+        return {
+            "action_type": "task_complete",
+            "final_response": (
+                f"Supervisor could not determine a valid action. "
+                f"Reasoning: {decision.reasoning}"
+            ),
+        }

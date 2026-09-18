@@ -1,4 +1,4 @@
-﻿"""
+"""
 src/agents/data_strategist.py
 
 The Data Strategist Agent — the system's analytical planning advisor.
@@ -127,8 +127,30 @@ Given the user's goal and the available dataset metadata, identify meaningful an
 - If you cannot determine any meaningful operation, return status: "insufficient_information".
 
 ## Output Format:
-Return a single valid JSON object matching this schema exactly:
-{schema_instructions}
+Return a single valid JSON object. Use EXACTLY this structure:
+
+{
+  "dataset_assessment": {
+    "type": "structured_tabular",
+    "summary": "One sentence describing the dataset content."
+  },
+  "recommended_operations": [
+    {
+      "operation": "Short analysis name",
+      "reason": "Why this is supported by the available columns.",
+      "priority": "high",
+      "required_data": ["column_a", "column_b"]
+    }
+  ],
+  "status": "success",
+  "reason": null
+}
+
+Rules:
+- "priority" must be one of: "high", "medium", "low".
+- "status" must be "success" or "insufficient_information".
+- If status is "insufficient_information", set "reason" to a short explanation and "recommended_operations" to [].
+- Do not include any text outside the JSON object.
 """
 
 
@@ -169,8 +191,6 @@ def data_strategist_node(state: AgentState) -> AgentState:
         model_kwargs={"response_format": {"type": "json_object"}}
     )
 
-    schema_str = json.dumps(DataStrategistToSupervisorPayload.model_json_schema(), indent=2)
-
     prompt = ChatPromptTemplate.from_messages([
         ("system", DATA_STRATEGIST_SYSTEM_PROMPT),
         ("human", "Generate your analytical recommendations now.")
@@ -179,10 +199,9 @@ def data_strategist_node(state: AgentState) -> AgentState:
     chain = prompt | llm
 
     raw_response = chain.invoke({
-        "user_goal":           user_goal,
-        "dataset_metadata":    metadata_str,
-        "memory_context":      memory_context,
-        "schema_instructions": schema_str,
+        "user_goal":        user_goal,
+        "dataset_metadata": metadata_str,
+        "memory_context":   memory_context,
     })
 
     # ── Parse the response ─────────────────────────────────────────────────

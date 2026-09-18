@@ -67,14 +67,15 @@ Detected Constraints: {constraints}
 ## User Context (from Global Memory):
 {user_context}
 
-## Instructions:
-- Output a single JSON object.
-- ALWAYS respect the user's formatting preferences from User Context when delegating to the formatter.
-- ALWAYS start by setting the whiteboard `current_goal` if it is null.
-- After recording the goal, delegate to `code_executor` or `formatter` depending on the task.
-- For V1, if no datasets are loaded, delegate directly to `formatter` with the established facts.
-- Be concise in your reasoning field (1-3 sentences).
-- The JSON object must match this schema perfectly:
+## Decision Rules (follow in order every turn):
+1. If `current_goal` on the whiteboard is null → `update_whiteboard` to set it first.
+2. If the user is asking for recommendations OR the goal is broad/unclear AND the User Context has NO relevant historical guidance → `delegate_to_data_strategist`.
+3. If the established_facts already contain Data Strategist recommendations AND no specific computation has been done yet → `delegate_to_formatter` to present those recommendations to the user.
+4. If the user's goal is a specific, concrete analytical question (e.g. "calculate revenue", "compare regions") AND facts are not yet established → `delegate_to_code_executor`.
+5. If established_facts contain real computed results → `delegate_to_formatter` to render the final answer.
+6. NEVER go directly to `delegate_to_formatter` with empty established_facts unless the request is for recommendations that you have already received from the Data Strategist.
+7. Be concise in your reasoning field (1-3 sentences).
+8. The JSON object must match this schema perfectly:
 {schema_instructions}
 """
 

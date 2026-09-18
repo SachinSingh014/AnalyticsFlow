@@ -26,6 +26,8 @@ from src.schemas.envelopes import (
     SupervisorDecision,
 )
 from src.core.middleware import capture_event
+from src.memory.global_store import fetch_global_memory, format_for_prompt as format_memory
+from src.memory.checkpointer import save_whiteboard
 
 # ---------------------------------------------------------
 # System Prompt
@@ -57,8 +59,12 @@ Detected Constraints: {constraints}
 ## Current Status:
 {status}
 
+## User Context (from Global Memory):
+{user_context}
+
 ## Instructions:
 - Output a single JSON object.
+- ALWAYS respect the user's formatting preferences from User Context when delegating to the formatter.
 - ALWAYS start by setting the whiteboard `current_goal` if it is null.
 - After recording the goal, delegate to `code_executor` or `formatter` depending on the task.
 - For V1, if no datasets are loaded, delegate directly to `formatter` with the established facts.
@@ -92,21 +98,27 @@ def supervisor_node(state: AgentState) -> AgentState:
     """
 
     # --- Extract incoming payload ---
-    payload = state.get("payload")
+    payload     = state.get("payload")
+    session_id  = state.get("session_id", "sess_default")
     whiteboard: WhiteboardState = state.get("whiteboard") or WhiteboardState()
 
     # Unpack the goal from the Interaction Agent's payload
     if isinstance(payload, InteractionToSupervisorPayload):
-        goal = payload.extracted_goal
+        goal            = payload.extracted_goal
         original_prompt = payload.user_original_prompt
-        constraints = ", ".join(payload.detected_constraints) if payload.detected_constraints else "None"
+        constraints     = ", ".join(payload.detected_constraints) if payload.detected_constraints else "None"
     else:
         # May be a return payload from a sub-agent (code executor result, etc.)
-        goal = whiteboard.current_goal or "Unknown goal"
+        goal            = whiteboard.current_goal or "Unknown goal"
         original_prompt = state.get("user_original_prompt", "")
-        constraints = "None"
+        constraints     = "None"
 
     established_facts = whiteboard.established_facts or []
+
+    # --- Fetch Global Memory (MongoDB) ---
+    # Hardcoded to the demo user for V1; will be replaced by session-based user_id later
+    raw_memory   = fetch_global_memory("user_sachin_7749")
+    user_context = format_memory(raw_memory)
 
     # --- Build the LLM ---
     # We use JSON mode to force valid JSON, avoiding LangChain parser quirks
@@ -127,12 +139,13 @@ def supervisor_node(state: AgentState) -> AgentState:
     schema_str = json.dumps(SupervisorDecision.model_json_schema(), indent=2)
 
     raw_response = chain.invoke({
-        "whiteboard": _whiteboard_to_str(whiteboard),
-        "goal": goal,
-        "original_prompt": original_prompt,
-        "constraints": constraints,
+        "whiteboard":        _whiteboard_to_str(whiteboard),
+        "goal":              goal,
+        "original_prompt":   original_prompt,
+        "constraints":       constraints,
         "established_facts": json.dumps(established_facts),
-        "status": whiteboard.status,
+        "status":            whiteboard.status,
+        "user_context":      user_context,
         "schema_instructions": schema_str,
     })
 
@@ -158,15 +171,18 @@ def supervisor_node(state: AgentState) -> AgentState:
 
     # Action 1: Update Whiteboard
     if decision.action == "update_whiteboard" and decision.whiteboard_update:
-        update = decision.whiteboard_update
+        update  = decision.whiteboard_update
         wb_dict = whiteboard.model_dump()
 
         # Overwrite the specific slot
         wb_dict[update.field] = update.value
         new_whiteboard = WhiteboardState(**wb_dict)
 
+        # Persist updated whiteboard to Redis
+        save_whiteboard(session_id, new_whiteboard)
+
         return {
-            "whiteboard": new_whiteboard,
+            "whiteboard":  new_whiteboard,
             "action_type": "supervisor_loop",  # Signals graph to loop back to supervisor
         }
 

@@ -48,6 +48,9 @@ class AgentState(TypedDict):
     """
     The core state object passed between nodes in the LangGraph workflow.
     """
+    # Unique identifier for this chat session (used to key Redis state)
+    session_id: str
+
     # The user's original input
     user_original_prompt: str
 

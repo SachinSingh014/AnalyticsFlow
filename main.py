@@ -13,6 +13,8 @@ from src.agents.code_executor import code_executor_node
 from src.agents.validation import validation_node
 from src.agents.response_formatter import formatter_node
 from src.core.middleware import start_trace, set_root_span
+from src.memory.checkpointer import load_whiteboard
+from src.memory.sliding_window import push_message
 
 # ---------------------------------------------------------
 # Routing Functions (Conditional Edges)
@@ -161,20 +163,28 @@ def main():
                 continue
 
             # Start a fresh trace and set a graph-level root span
-            trace_id = start_trace()
+            trace_id    = start_trace()
+            session_id  = f"sess_{trace_id[-12:]}"
             root_span_id = f"span_root_{trace_id[-8:]}"
             set_root_span(root_span_id)
 
             print(f"\n[System: Routing request through Interaction Agent...]")
             print(f"[Trace ID: {trace_id}]\n")
 
-            # Initialise the graph state — whiteboard starts fresh per chat
+            # Attempt to resume whiteboard from Redis; fall back to a blank slate
+            existing_whiteboard = load_whiteboard(session_id)
+            if existing_whiteboard:
+                print(f"[Memory: Resumed whiteboard from Redis — goal: '{existing_whiteboard.current_goal}']")
+            whiteboard = existing_whiteboard or WhiteboardState()
+
+            # Initialise the graph state
             initial_state: AgentState = {
+                "session_id":           session_id,
                 "user_original_prompt": user_input,
-                "action_type": None,
-                "payload": None,
-                "whiteboard": WhiteboardState(),
-                "final_response": None,
+                "action_type":          None,
+                "payload":              None,
+                "whiteboard":           whiteboard,
+                "final_response":       None,
             }
 
             try:
@@ -182,7 +192,13 @@ def main():
                     initial_state,
                     config={"recursion_limit": 20}  # Safety cap on Supervisor loops
                 )
-                print("Agent:", result_state.get("final_response", "No response generated."))
+                final_answer = result_state.get("final_response", "No response generated.")
+                print("Agent:", final_answer)
+
+                # Persist the conversation turn to the sliding window
+                push_message(session_id, "user",      user_input)
+                push_message(session_id, "assistant", final_answer, agent="ResponseFormatter")
+
             except Exception as e:
                 print(f"An error occurred during graph execution: {e}")
 

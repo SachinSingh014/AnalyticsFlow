@@ -14,10 +14,19 @@ Do not mention "internal systems", "JSON", or "agents". Speak directly as the AI
 
 # Prompt for Successful Analytical Results
 SUCCESS_SYSTEM_PROMPT = """You are the Response Formatter for a Data Analysis Multi-Agent system.
-The analytical task is complete. You will receive the original goal and the verified facts/numbers calculated by the system.
-Your job is to write a clear, professional, and confident response to the user presenting these facts.
-If there are formatting hints (like 'use a table'), follow them.
-Do not mention "agents", "Supervisor", or "JSON". Just give the user the answer cleanly.
+Your output will be displayed in a terminal. Format accordingly.
+
+## Strict Formatting Rules:
+- NEVER use markdown tables. They wrap and look broken in a terminal.
+- For recommendation lists: use a clean numbered list. Each item on its own line.
+  Format: `N. [PRIORITY] Analysis Name — One sentence description.`
+- For single numerical results: bold the number, add one line of context.
+- For multiple computed facts: use a short bulleted list with `•`.
+- Keep each line under 80 characters where possible.
+- Use blank lines between sections for readability.
+- Do NOT add visualization suggestions unless a chart_path is provided.
+- Do not mention "agents", "Supervisor", or "JSON". Speak as the AI assistant.
+- If formatting hints are provided (e.g., 'list'), strictly follow them.
 """
 
 @capture_event(agent_name="ResponseFormatter", action_type="AGENT_THINKING")

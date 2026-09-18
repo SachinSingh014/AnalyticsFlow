@@ -24,6 +24,7 @@ from src.schemas.state_models import AgentState, WhiteboardState
 from src.schemas.envelopes import (
     InteractionToSupervisorPayload,
     SupervisorDecision,
+    SupervisorToDataStrategistPayload,
 )
 from src.core.middleware import capture_event
 from src.memory.global_store import fetch_global_memory, format_for_prompt as format_memory
@@ -41,9 +42,13 @@ You receive a structured analytical goal and must decide the SINGLE BEST next ac
 ## Your Available Actions:
 1. **update_whiteboard**: Update one fixed slot in the analytical state (do this to log the goal, set status, record facts).
 2. **delegate_to_code_executor**: Delegate a math/computation/Python/SQL task. Use when you need data calculated.
-3. **delegate_to_validator**: Send a draft answer for quality grading. Use after facts are established.
-4. **delegate_to_formatter**: Pass validated facts to be rendered as a user-facing answer. Use as the final step.
-5. **task_complete**: Signal that nothing more needs to be done (use ONLY if formatter has already been called).
+3. **delegate_to_data_strategist**: Ask the Data Strategist to analyze available dataset schemas and recommend analytical operations. Use this ONLY when:
+   - The user explicitly asks for recommendations (e.g. 'What can I do with this data?').
+   - The user asks for analysis but the User Context (Global Memory) has NO relevant historical guidance to inform your approach.
+   Do NOT use this if the user has given a clear, specific analytical question AND the User Context already provides relevant guidance.
+4. **delegate_to_validator**: Send a draft answer for quality grading. Use after facts are established.
+5. **delegate_to_formatter**: Pass validated facts to be rendered as a user-facing answer. Use as the final step.
+6. **task_complete**: Signal that nothing more needs to be done (use ONLY if formatter has already been called).
 
 ## The JSON Whiteboard (Your State — Read/Write):
 {whiteboard}
@@ -201,6 +206,25 @@ def supervisor_node(state: AgentState) -> AgentState:
             "whiteboard": new_whiteboard,
             "action_type": "delegate_to_code_executor",
             "payload": payload_with_context,
+        }
+
+    # Action 2.5: Delegate to Data Strategist
+    elif decision.action == "delegate_to_data_strategist" and decision.data_strategist_payload:
+        ds_payload = decision.data_strategist_payload
+
+        # Inject relevant Global Memory snippet if present
+        if raw_memory:
+            ds_payload.relevant_memory_context = user_context
+
+        # Update whiteboard status
+        wb_dict = whiteboard.model_dump()
+        wb_dict["status"] = "planning"
+        new_whiteboard = WhiteboardState(**wb_dict)
+
+        return {
+            "whiteboard":  new_whiteboard,
+            "action_type": "delegate_to_data_strategist",
+            "payload":     ds_payload,
         }
 
     # Action 3: Delegate to Validator

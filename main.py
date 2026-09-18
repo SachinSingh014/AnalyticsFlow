@@ -9,6 +9,7 @@ from langgraph.graph import StateGraph, START, END
 from src.schemas.state_models import AgentState, WhiteboardState
 from src.agents.interaction import interaction_node
 from src.agents.supervisor import supervisor_node
+from src.agents.data_strategist import data_strategist_node
 from src.agents.code_executor import code_executor_node
 from src.agents.validation import validation_node
 from src.agents.response_formatter import formatter_node
@@ -43,6 +44,8 @@ def route_supervisor(state: AgentState) -> str:
     action = state.get("action_type")
     if action == "supervisor_loop":
         return "supervisor"
+    elif action == "delegate_to_data_strategist":
+        return "data_strategist"
     elif action == "delegate_to_code_executor":
         return "code_executor"
     elif action == "delegate_to_validator":
@@ -73,11 +76,12 @@ def build_graph():
     workflow = StateGraph(AgentState)
 
     # Add all nodes
-    workflow.add_node("interaction", interaction_node)
-    workflow.add_node("supervisor", supervisor_node)
-    workflow.add_node("code_executor", code_executor_node)
-    workflow.add_node("validator", validation_node)
-    workflow.add_node("formatter", formatter_node)
+    workflow.add_node("interaction",     interaction_node)
+    workflow.add_node("supervisor",      supervisor_node)
+    workflow.add_node("data_strategist", data_strategist_node)
+    workflow.add_node("code_executor",   code_executor_node)
+    workflow.add_node("validator",       validation_node)
+    workflow.add_node("formatter",       formatter_node)
 
     # Entry point
     workflow.add_edge(START, "interaction")
@@ -97,12 +101,20 @@ def build_graph():
         "supervisor",
         route_supervisor,
         {
-            "supervisor": "supervisor",       # Self-loop for whiteboard updates
-            "code_executor": "code_executor",
-            "validator": "validator",
-            "formatter": "formatter",
+            "supervisor":       "supervisor",
+            "data_strategist":  "data_strategist",
+            "code_executor":    "code_executor",
+            "validator":        "validator",
+            "formatter":        "formatter",
             END: END,
         }
+    )
+
+    # Data Strategist → back to Supervisor
+    workflow.add_conditional_edges(
+        "data_strategist",
+        route_child_agent,
+        {"supervisor": "supervisor"}
     )
 
     # Code Executor → back to Supervisor

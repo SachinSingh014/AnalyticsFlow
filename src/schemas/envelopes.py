@@ -57,6 +57,45 @@ class SupervisorToFormatterPayload(BaseModel):
     output_format_hint: Optional[str] = Field(default=None, description="Any formatting hints (e.g., 'use a table').")
 
 
+class SupervisorToDataStrategistPayload(BaseModel):
+    """Supervisor asks the Data Strategist to evaluate available datasets and recommend analyses."""
+    user_goal: str = Field(description="The user's original analytical intent or question (may be broad or recommendation-seeking).")
+    dataset_references: List[str] = Field(description="List of available dataset filenames/IDs the strategist should evaluate.")
+    relevant_memory_context: Optional[str] = Field(
+        default=None,
+        description="Any relevant Global Memory snippet the Supervisor has chosen to share (e.g., previous analytical preferences). Omit if not applicable."
+    )
+
+
+# ---------------------------------------------------------
+# Data Strategist → Supervisor Return Envelopes
+# ---------------------------------------------------------
+
+class RecommendedOperation(BaseModel):
+    """A single analytical operation recommended by the Data Strategist."""
+    operation: str = Field(description="A concise name for the analysis (e.g., 'Revenue by Region').")
+    reason: str = Field(description="Why this operation is appropriate given the available data.")
+    priority: Literal["high", "medium", "low"] = Field(description="Relative importance of this operation.")
+    required_data: List[str] = Field(description="Column names or data fields this operation depends on.")
+
+
+class DataStrategistToSupervisorPayload(BaseModel):
+    """The structured strategy report returned from the Data Strategist to the Supervisor."""
+    dataset_assessment: Dict[str, str] = Field(
+        description="Summary of the dataset type and content (e.g., {'type': 'structured_tabular', 'summary': '...'})."
+    )
+    recommended_operations: List[RecommendedOperation] = Field(
+        description="Ordered list of recommended analytical operations."
+    )
+    status: Literal["success", "insufficient_information"] = Field(
+        description="Whether the strategist found meaningful operations to recommend."
+    )
+    reason: Optional[str] = Field(
+        default=None,
+        description="Explanation if status is 'insufficient_information'."
+    )
+
+
 # ---------------------------------------------------------
 # Supervisor Decision Schema
 # The LLM must choose ONE action per reasoning turn.
@@ -81,6 +120,7 @@ class SupervisorDecision(BaseModel):
     action: Literal[
         "update_whiteboard",
         "delegate_to_code_executor",
+        "delegate_to_data_strategist",
         "delegate_to_validator",
         "delegate_to_formatter",
         "task_complete"
@@ -94,6 +134,10 @@ class SupervisorDecision(BaseModel):
     code_executor_payload: Optional[SupervisorToCodeExecutorPayload] = Field(
         default=None,
         description="Populate ONLY if action is 'delegate_to_code_executor'."
+    )
+    data_strategist_payload: Optional[SupervisorToDataStrategistPayload] = Field(
+        default=None,
+        description="Populate ONLY if action is 'delegate_to_data_strategist'."
     )
     validator_payload: Optional[SupervisorToValidatorPayload] = Field(
         default=None,

@@ -53,7 +53,7 @@ class SupervisorToFormatterPayload(BaseModel):
     """Supervisor passes validated facts to the Response Formatter for final rendering."""
     analytical_goal: str = Field(description="The analytical goal that has been completed.")
     validated_facts: List[str] = Field(description="The verified facts/numbers to present to the user.")
-    chart_paths: List[str] = Field(default_factory=list, description="Paths to any generated chart images.")
+    chart_paths: Optional[List[str]] = Field(default=None, description="Paths to any generated chart images.")
     output_format_hint: Optional[str] = Field(default=None, description="Any formatting hints (e.g., 'use a table').")
 
 

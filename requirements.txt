@@ -3,3 +3,6 @@ langgraph
 langchain-core
 pydantic
 python-dotenv
+duckduckgo-search
+langchain-community
+ddgs

@@ -5,7 +5,8 @@ The Data Strategist Agent — the system's analytical planning advisor.
 
 Responsibilities:
   1. Examine available dataset schemas and metadata.
-  2. Identify meaningful analytical operations that could be performed.
+  2. Optionally perform a web search (DuckDuckGo) to find industry-standard
+     KPIs or analytical techniques for specialized domains.
   3. Return a prioritized, structured recommendation list to the Supervisor.
 
 The Data Strategist does NOT:
@@ -18,14 +19,26 @@ It is called by the Supervisor in exactly TWO scenarios:
   a) The user explicitly asks for recommendations ("What can I do with this data?").
   b) The user asks for analysis but Global Memory has no relevant historical
      guidance to inform the Supervisor's analytical approach.
+
+Internal Architecture (Two-Step Chain):
+  Step 1 — Research Phase (tool-enabled, no JSON mode):
+    The LLM is given the dataset schemas + user goal. If the domain is
+    specialized, it may call DuckDuckGoSearchRun to look up industry KPIs
+    before formulating its analysis plan.
+  Step 2 — Formatting Phase (strict JSON mode, no tools):
+    The entire conversation history (including search results) is fed to a
+    second LLM instance locked to JSON output. It must produce a valid
+    DataStrategistToSupervisorPayload or crash gracefully.
 """
 
 import json
 import re
 import os
+import logging
 from langchain_groq import ChatGroq
-from langchain_core.prompts import ChatPromptTemplate
-from src.schemas.state_models import AgentState
+from langchain_core.messages import SystemMessage, HumanMessage, AIMessage, ToolMessage
+from langchain_community.tools import DuckDuckGoSearchRun
+from src.schemas.state_models import AgentState, WhiteboardState
 from src.schemas.envelopes import (
     SupervisorToDataStrategistPayload,
     DataStrategistToSupervisorPayload,
@@ -33,10 +46,19 @@ from src.schemas.envelopes import (
 )
 from src.core.middleware import capture_event
 
+logger = logging.getLogger(__name__)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Web Search Tool
+# ─────────────────────────────────────────────────────────────────────────────
+
+_search_tool = DuckDuckGoSearchRun()
+_tools = [_search_tool]
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Known Dataset Schemas (V1 Mock Metadata Extractor)
 # In a future version, this will be replaced by a real metadata scanner
-# that reads the file headers/schema dynamically.
+# that reads the SQLite metadata database dynamically.
 # ─────────────────────────────────────────────────────────────────────────────
 
 _KNOWN_DATASET_SCHEMAS = {
@@ -75,6 +97,7 @@ _KNOWN_DATASET_SCHEMAS = {
     },
 }
 
+
 def _get_dataset_metadata(dataset_references: list[str]) -> dict:
     """
     Look up the schema for each requested dataset.
@@ -97,16 +120,18 @@ def _get_dataset_metadata(dataset_references: list[str]) -> dict:
         metadata = _KNOWN_DATASET_SCHEMAS
     return metadata
 
+
 # ─────────────────────────────────────────────────────────────────────────────
-# System Prompt
+# System Prompts
 # ─────────────────────────────────────────────────────────────────────────────
 
-DATA_STRATEGIST_SYSTEM_PROMPT = """You are the Data Strategist Agent in a multi-agent data analysis system.
+# Step 1 — Research Phase (tool-enabled, free text output)
+RESEARCH_SYSTEM_PROMPT = """You are the Data Strategist Agent in a multi-agent data analysis system.
 
-Your ONLY job is to RECOMMEND — you do not execute code, write SQL, or generate responses.
+Your job is to PLAN analytical recommendations — you do not execute code, write SQL, or generate responses.
 
 ## Your Task:
-Given the user's goal and the available dataset metadata, identify meaningful analytical operations that COULD be performed. Your recommendations must be grounded in what the data actually supports.
+Given the user's goal and the available dataset metadata, identify meaningful analytical operations that COULD be performed.
 
 ## User's Goal:
 {user_goal}
@@ -117,17 +142,29 @@ Given the user's goal and the available dataset metadata, identify meaningful an
 ## Relevant Historical Context (from User Memory):
 {memory_context}
 
-## Rules:
-- Only recommend analyses the dataset columns can actually support.
-- Do NOT recommend sentiment analysis on numerical data, or regression if there's no suitable target.
-- Each recommendation must have a clear reason tied to the specific columns available.
-- Assign priority based on how directly the analysis addresses the user's goal.
-- If the goal is broad (e.g. "analyze this data"), recommend the 3-5 most valuable operations.
-- If the dataset is a document (unstructured), recommend semantic retrieval operations, not SQL queries.
-- If you cannot determine any meaningful operation, return status: "insufficient_information".
+## Tool Usage Rules:
+- You have access to a web search tool (DuckDuckGo).
+- If the user's goal or the dataset domain is highly specialized (e.g. financial KPIs, ML model benchmarking, healthcare analytics, supply chain), USE the web search tool to find industry-standard analytical operations, KPIs, or data science techniques BEFORE formulating your recommendations.
+- Search for things like: "standard KPIs for [domain]", "best analytical techniques for [data type]", "industry metrics for [goal]".
+- If the domain is general and well-understood (e.g. basic revenue totals, simple counts), you do NOT need to search.
+- After searching (or deciding not to), write a concise analytical plan summarizing the best operations to recommend.
 
-## Output Format:
-Return a single valid JSON object. Use EXACTLY this structure:
+## Analysis Rules:
+- Only recommend analyses the dataset columns can actually support.
+- Do NOT recommend sentiment analysis on numerical data.
+- Each recommendation must have a clear reason tied to the specific columns available.
+- Assign priority: high (directly addresses user goal), medium (complementary), low (exploratory).
+- If the goal is broad, recommend the 3-5 most valuable operations.
+- If the dataset is a document (unstructured), recommend semantic retrieval operations, not SQL queries.
+
+Write your analysis plan as clear, structured text. Do NOT output JSON here."""
+
+# Step 2 — Formatting Phase (strict JSON mode, no tools)
+FORMAT_SYSTEM_PROMPT = """You are a JSON formatter for a Data Analysis system.
+
+You will receive an analytical research summary. Your ONLY job is to convert it into a valid JSON object.
+
+Use EXACTLY this structure:
 
 {{
   "dataset_assessment": {{
@@ -150,8 +187,9 @@ Rules:
 - "priority" must be one of: "high", "medium", "low".
 - "status" must be "success" or "insufficient_information".
 - If status is "insufficient_information", set "reason" to a short explanation and "recommended_operations" to [].
+- Extract ALL recommendations from the research summary.
 - Do not include any text outside the JSON object.
-"""
+- Do not add comments or markdown fences."""
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -163,59 +201,115 @@ def data_strategist_node(state: AgentState) -> AgentState:
     """
     LangGraph node for the Data Strategist Agent.
 
-    Receives a SupervisorToDataStrategistPayload, analyzes dataset schemas,
-    and returns a DataStrategistToSupervisorPayload with recommended operations.
+    Two-step internal chain:
+      Step 1 (Research): Tool-enabled LLM performs optional web search,
+                         then writes a free-text analytical plan.
+      Step 2 (Format):   Strict JSON LLM converts that plan into a
+                         DataStrategistToSupervisorPayload.
     """
-    payload: SupervisorToDataStrategistPayload = state.get("payload")
+    payload = state.get("payload")
     whiteboard = state.get("whiteboard")
 
-    # ── Resolve the input ─────────────────────────────────────────────────────
+    # ── Resolve the input ────────────────────────────────────────────────────
     if isinstance(payload, SupervisorToDataStrategistPayload):
-        user_goal          = payload.user_goal
-        dataset_refs       = payload.dataset_references or []
-        memory_context     = payload.relevant_memory_context or "No historical context provided."
+        user_goal      = payload.user_goal
+        dataset_refs   = payload.dataset_references or []
+        memory_context = payload.relevant_memory_context or "No historical context provided."
     else:
         # Fallback: use what is available from the whiteboard
         user_goal      = (whiteboard.current_goal if whiteboard else None) or "Recommend analyses for available datasets."
         dataset_refs   = (whiteboard.active_datasets if whiteboard else None) or []
         memory_context = "No historical context provided."
 
-    # ── Load metadata for the requested datasets ───────────────────────────
+    # ── Load metadata for the requested datasets ─────────────────────────────
     dataset_metadata = _get_dataset_metadata(dataset_refs)
     metadata_str     = json.dumps(dataset_metadata, indent=2)
 
-    # ── Build LLM call ─────────────────────────────────────────────────────
-    llm = ChatGroq(
+    # ─────────────────────────────────────────────────────────────────────────
+    # STEP 1 — Research Phase (tool-enabled, no JSON mode)
+    # ─────────────────────────────────────────────────────────────────────────
+    research_llm = ChatGroq(
         model="openai/gpt-oss-20b",
         temperature=0.0,
-        model_kwargs={"response_format": {"type": "json_object"}}
+    ).bind_tools(_tools)
+
+    # Build initial message history
+    system_msg = SystemMessage(content=RESEARCH_SYSTEM_PROMPT.format(
+        user_goal=user_goal,
+        dataset_metadata=metadata_str,
+        memory_context=memory_context,
+    ))
+    human_msg = HumanMessage(content="Research the dataset domain and write your analytical plan.")
+    messages = [system_msg, human_msg]
+
+    # Agentic loop: let the LLM call tools until it produces a final text response
+    MAX_TOOL_ROUNDS = 3
+    for round_num in range(MAX_TOOL_ROUNDS):
+        ai_response = research_llm.invoke(messages)
+        messages.append(ai_response)
+
+        # Check if the LLM requested any tool calls
+        if not hasattr(ai_response, "tool_calls") or not ai_response.tool_calls:
+            # No tool calls — the LLM is done researching
+            logger.info(f"DataStrategist: Research complete after {round_num} tool round(s).")
+            break
+
+        # Execute each requested tool call
+        for tool_call in ai_response.tool_calls:
+            tool_name = tool_call.get("name", "")
+            tool_args = tool_call.get("args", {})
+            tool_id   = tool_call.get("id", f"call_{round_num}")
+
+            if tool_name == "duckduckgo_search":
+                query = tool_args.get("query", user_goal)
+                logger.info(f"DataStrategist: Searching web for: '{query}'")
+                try:
+                    search_result = _search_tool.run(query)
+                except Exception as e:
+                    search_result = f"Search failed: {e}"
+
+                messages.append(ToolMessage(
+                    content=search_result,
+                    tool_call_id=tool_id,
+                ))
+            else:
+                # Unknown tool — return an error message so the LLM can recover
+                messages.append(ToolMessage(
+                    content=f"Unknown tool '{tool_name}'. Only 'duckduckgo_search' is available.",
+                    tool_call_id=tool_id,
+                ))
+    else:
+        # Safety: if we exhausted all rounds, the last message is already appended
+        logger.warning("DataStrategist: Reached max tool rounds. Proceeding with current context.")
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # STEP 2 — Formatting Phase (strict JSON mode, no tools)
+    # ─────────────────────────────────────────────────────────────────────────
+    format_llm = ChatGroq(
+        model="openai/gpt-oss-20b",
+        temperature=0.0,
+        model_kwargs={"response_format": {"type": "json_object"}},
     )
 
-    prompt = ChatPromptTemplate.from_messages([
-        ("system", DATA_STRATEGIST_SYSTEM_PROMPT),
-        ("human", "Generate your analytical recommendations now.")
-    ])
+    # Replace the system message with the formatting prompt,
+    # keep the full research conversation history as context.
+    format_messages = [SystemMessage(content=FORMAT_SYSTEM_PROMPT)] + messages[1:]
 
-    chain = prompt | llm
+    raw_json_response = format_llm.invoke(format_messages)
+    content = raw_json_response.content.strip()
 
-    raw_response = chain.invoke({
-        "user_goal":        user_goal,
-        "dataset_metadata": metadata_str,
-        "memory_context":   memory_context,
-    })
-
-    # ── Parse the response ─────────────────────────────────────────────────
-    content = raw_response.content.strip()
+    # Strip any accidental markdown fences
     if content.startswith("```"):
         match = re.search(r"```(?:json)?(.*?)```", content, re.DOTALL)
         if match:
             content = match.group(1).strip()
 
+    # ── Parse and validate against the envelope contract ────────────────────
     try:
         parsed   = json.loads(content)
         strategy = DataStrategistToSupervisorPayload.model_validate(parsed)
     except Exception as e:
-        # Graceful fallback — return as insufficient info rather than crashing
+        logger.error(f"DataStrategist: JSON formatting failed: {e}. Raw: {content[:200]}")
         strategy = DataStrategistToSupervisorPayload(
             dataset_assessment={"type": "unknown", "summary": "Failed to parse strategist output."},
             recommended_operations=[],
@@ -223,9 +317,7 @@ def data_strategist_node(state: AgentState) -> AgentState:
             reason=f"JSON parsing failed: {e}"
         )
 
-    # ── Format recommendations as established facts for the whiteboard ─────
-    # Convert the structured recommendations into human-readable strings
-    # so the Supervisor can reason about them on its next loop.
+    # ── Format recommendations as established facts for the whiteboard ───────
     fact_lines = []
     if strategy.status == "success" and strategy.recommended_operations:
         fact_lines.append(
@@ -246,7 +338,6 @@ def data_strategist_node(state: AgentState) -> AgentState:
     updated_facts  = existing_facts + fact_lines
 
     # Update whiteboard
-    from src.schemas.state_models import WhiteboardState
     wb_dict = whiteboard.model_dump() if whiteboard else {}
     wb_dict["established_facts"] = updated_facts
     wb_dict["status"]            = "planning"

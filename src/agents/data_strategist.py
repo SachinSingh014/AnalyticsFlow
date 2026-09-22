@@ -42,6 +42,7 @@ from src.schemas.envelopes import (
     SupervisorToDataStrategistPayload,
     DataStrategistToSupervisorPayload,
     RecommendedOperation,
+    DatasetAssessment,
 )
 from src.core.middleware import capture_event
 
@@ -273,7 +274,7 @@ def data_strategist_node(state: AgentState) -> AgentState:
     except Exception as e:
         logger.error(f"DataStrategist: Structured output formatting failed: {e}")
         strategy = DataStrategistToSupervisorPayload(
-            dataset_assessment={"type": "unknown", "summary": "Failed to produce structured output."},
+            dataset_assessment=DatasetAssessment(type="unknown", summary="Failed to produce structured output."),
             recommended_operations=[],
             status="insufficient_information",
             reason=f"Structured output failed: {e}"
@@ -283,7 +284,7 @@ def data_strategist_node(state: AgentState) -> AgentState:
     fact_lines = []
     if strategy.status == "success" and strategy.recommended_operations:
         fact_lines.append(
-            f"[Data Strategist] Dataset assessment: {strategy.dataset_assessment.get('summary', '')}"
+            f"[Data Strategist] Dataset assessment: {strategy.dataset_assessment.summary}"
         )
         for i, op in enumerate(strategy.recommended_operations, 1):
             fact_lines.append(

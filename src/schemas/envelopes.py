@@ -79,10 +79,16 @@ class RecommendedOperation(BaseModel):
     required_data: List[str] = Field(description="Column names or data fields this operation depends on.")
 
 
+class DatasetAssessment(BaseModel):
+    """A brief summary of the dataset's type and content."""
+    type: str = Field(description="Dataset type, e.g., 'structured_tabular' or 'unstructured_document'")
+    summary: str = Field(description="One sentence describing the overall dataset content.")
+
+
 class DataStrategistToSupervisorPayload(BaseModel):
     """The structured strategy report returned from the Data Strategist to the Supervisor."""
-    dataset_assessment: Dict[str, str] = Field(
-        description="Summary of the dataset type and content (e.g., {'type': 'structured_tabular', 'summary': '...'})."
+    dataset_assessment: DatasetAssessment = Field(
+        description="Overall summary of the dataset(s) being evaluated."
     )
     recommended_operations: List[RecommendedOperation] = Field(
         description="Ordered list of recommended analytical operations."

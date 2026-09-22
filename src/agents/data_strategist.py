@@ -32,7 +32,6 @@ Internal Architecture (Two-Step Chain):
 """
 
 import json
-import re
 import os
 import logging
 from langchain_groq import ChatGroq
@@ -159,37 +158,9 @@ Given the user's goal and the available dataset metadata, identify meaningful an
 
 Write your analysis plan as clear, structured text. Do NOT output JSON here."""
 
-# Step 2 — Formatting Phase (strict JSON mode, no tools)
-FORMAT_SYSTEM_PROMPT = """You are a JSON formatter for a Data Analysis system.
-
-You will receive an analytical research summary. Your ONLY job is to convert it into a valid JSON object.
-
-Use EXACTLY this structure:
-
-{{
-  "dataset_assessment": {{
-    "type": "structured_tabular",
-    "summary": "One sentence describing the dataset content."
-  }},
-  "recommended_operations": [
-    {{
-      "operation": "Short analysis name",
-      "reason": "Why this is supported by the available columns.",
-      "priority": "high",
-      "required_data": ["column_a", "column_b"]
-    }}
-  ],
-  "status": "success",
-  "reason": null
-}}
-
-Rules:
-- "priority" must be one of: "high", "medium", "low".
-- "status" must be "success" or "insufficient_information".
-- If status is "insufficient_information", set "reason" to a short explanation and "recommended_operations" to [].
-- Extract ALL recommendations from the research summary.
-- Do not include any text outside the JSON object.
-- Do not add comments or markdown fences."""
+# Step 2 — Formatting Phase instruction appended to the research conversation
+FORMAT_INSTRUCTION = """Based on your research and analysis above, now produce your final structured output.
+Return ALL recommended operations you identified. Do not omit any fields."""
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -283,38 +254,29 @@ def data_strategist_node(state: AgentState) -> AgentState:
         logger.warning("DataStrategist: Reached max tool rounds. Proceeding with current context.")
 
     # ─────────────────────────────────────────────────────────────────────────
-    # STEP 2 — Formatting Phase (strict JSON mode, no tools)
+    # STEP 2 — Formatting Phase (with_structured_output — schema-enforced)
+    # Using with_structured_output() forces the LLM to comply with the full
+    # Pydantic schema at the API level. The LLM cannot omit required fields
+    # (like `status`) the way it could with a plain json_object prompt.
     # ─────────────────────────────────────────────────────────────────────────
     format_llm = ChatGroq(
         model="openai/gpt-oss-20b",
         temperature=0.0,
-        model_kwargs={"response_format": {"type": "json_object"}},
-    )
+    ).with_structured_output(DataStrategistToSupervisorPayload)
 
-    # Replace the system message with the formatting prompt,
-    # keep the full research conversation history as context.
-    format_messages = [SystemMessage(content=FORMAT_SYSTEM_PROMPT)] + messages[1:]
+    # Append a human instruction asking the LLM to now produce the structured output.
+    # Keep the full research conversation history as context.
+    format_messages = messages + [HumanMessage(content=FORMAT_INSTRUCTION)]
 
-    raw_json_response = format_llm.invoke(format_messages)
-    content = raw_json_response.content.strip()
-
-    # Strip any accidental markdown fences
-    if content.startswith("```"):
-        match = re.search(r"```(?:json)?(.*?)```", content, re.DOTALL)
-        if match:
-            content = match.group(1).strip()
-
-    # ── Parse and validate against the envelope contract ────────────────────
     try:
-        parsed   = json.loads(content)
-        strategy = DataStrategistToSupervisorPayload.model_validate(parsed)
+        strategy: DataStrategistToSupervisorPayload = format_llm.invoke(format_messages)
     except Exception as e:
-        logger.error(f"DataStrategist: JSON formatting failed: {e}. Raw: {content[:200]}")
+        logger.error(f"DataStrategist: Structured output formatting failed: {e}")
         strategy = DataStrategistToSupervisorPayload(
-            dataset_assessment={"type": "unknown", "summary": "Failed to parse strategist output."},
+            dataset_assessment={"type": "unknown", "summary": "Failed to produce structured output."},
             recommended_operations=[],
             status="insufficient_information",
-            reason=f"JSON parsing failed: {e}"
+            reason=f"Structured output failed: {e}"
         )
 
     # ── Format recommendations as established facts for the whiteboard ───────

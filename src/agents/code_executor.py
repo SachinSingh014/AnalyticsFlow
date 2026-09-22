@@ -43,7 +43,6 @@ logger = logging.getLogger(__name__)
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _DATA_DIR     = _PROJECT_ROOT / "data_ingestion" / "data"
 _SCRATCH_DIR  = _PROJECT_ROOT / "scratch"
-_CHARTS_DIR   = _PROJECT_ROOT / "logs" / "charts"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Code Generation System Prompt
@@ -52,16 +51,14 @@ CODE_GENERATION_PROMPT = """You are a Python data analyst. Your ONLY output must
 
 ## Strict Rules
 1. Output raw Python code only — not wrapped in ```python blocks.
-2. Import only: standard library, pandas, numpy, matplotlib.
+2. Import only: standard library, pandas, numpy. Do NOT import matplotlib — chart generation is handled by a separate system.
 3. Load datasets using their full absolute path (provided below).
 4. Clean data before analysis (handle NaN, strip whitespace from string cols).
 5. Print results clearly to stdout using print(). Never dump more than 10 rows.
    - For scalar results:  print(f"Average salary: {{value:.2f}}")
    - For grouped results: print a formatted string or a small aggregated table.
 6. Keep output concise — the Supervisor reads your stdout to build its answer.
-7. If a chart is requested, save it as a .png to: {charts_dir}
-   Then print exactly one line: CHART_PATH: <absolute_path_to_chart>
-8. Do NOT use plt.show() — the environment is headless.
+7. Do NOT generate any charts, plots, or visualizations. That is handled by a dedicated visualization tool.
 
 ## Task
 Goal        : {goal}
@@ -69,7 +66,6 @@ Datasets    : {datasets}
 Columns     : {columns}
 Filters     : {filters}
 Data dir    : {data_dir}
-Charts dir  : {charts_dir}
 """
 
 CORRECTION_PROMPT = """The previous Python script failed with this error:
@@ -106,16 +102,6 @@ def _sanitize_code(raw: str) -> str:
         else:
             break
     return "\n".join(lines[start:]).strip()
-
-
-def _detect_chart_paths(stdout: str) -> list[str]:
-    """Parse any CHART_PATH: <path> lines from stdout."""
-    paths = []
-    for line in stdout.splitlines():
-        if line.strip().startswith("CHART_PATH:"):
-            path_str = line.split("CHART_PATH:", 1)[1].strip()
-            paths.append(path_str)
-    return paths
 
 
 def _build_llm():
@@ -159,7 +145,6 @@ def code_executor_node(state: AgentState) -> AgentState:
 
     # ── Ensure directories exist ───────────────────────────────────────────────
     _SCRATCH_DIR.mkdir(parents=True, exist_ok=True)
-    _CHARTS_DIR.mkdir(parents=True, exist_ok=True)
 
     # Build the absolute dataset path mapping for the prompt
     dataset_paths = []
@@ -178,7 +163,6 @@ def code_executor_node(state: AgentState) -> AgentState:
         columns   = columns if columns else "Infer from dataset headers",
         filters   = filters if filters else "None",
         data_dir  = str(_DATA_DIR),
-        charts_dir= str(_CHARTS_DIR),
     )
 
     messages = [
@@ -235,13 +219,11 @@ def code_executor_node(state: AgentState) -> AgentState:
             logger.info(f"CodeExecutor: Correction generated for attempt {attempt + 2}.")
 
     # ── Build output payload ───────────────────────────────────────────────────
-    chart_paths = _detect_chart_paths(final_stdout) if success else []
-
     output_payload = CodeExecutorToSupervisorPayload(
         analytical_goal = goal,
         status          = "success" if success else "failure",
         result_summary  = final_stdout if success else f"Execution failed after {MAX_RETRIES} retries.",
-        chart_paths     = chart_paths,
+        chart_paths     = [],
         error_details   = final_error if not success else None,
     )
 
@@ -253,10 +235,6 @@ def code_executor_node(state: AgentState) -> AgentState:
         existing_facts.append(
             f"[Code Executor] Result for '{goal}': {final_stdout}"
         )
-        if chart_paths:
-            existing_facts.append(
-                f"[Code Executor] Chart(s) saved: {', '.join(chart_paths)}"
-            )
         wb_dict["current_blockers"] = None
     else:
         wb_dict["current_blockers"] = (

@@ -129,7 +129,7 @@ def supervisor_node(state: AgentState) -> AgentState:
     # --- Build the LLM ---
     # We use JSON mode to force valid JSON, avoiding LangChain parser quirks
     llm = ChatGroq(
-        model="openai/gpt-oss-20b",
+        model="qwen/qwen3.8-27b",
         temperature=0.0,
         model_kwargs={"response_format": {"type": "json_object"}}
     )

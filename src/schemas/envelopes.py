@@ -43,6 +43,16 @@ class SupervisorToCodeExecutorPayload(BaseModel):
     filters: Dict[str, Any] = Field(default_factory=dict, description="Any filters to apply before computation.")
     whiteboard_context: Optional[str] = Field(default=None, description="Read-only JSON whiteboard snapshot injected as context.")
 
+
+class CodeExecutorToSupervisorPayload(BaseModel):
+    """Typed return envelope from the Code Executor back to the Supervisor."""
+    analytical_goal: str = Field(description="The task that was executed.")
+    status: Literal["success", "failure"] = Field(description="Whether execution produced a usable result.")
+    result_summary: str = Field(description="The captured stdout result or error description.")
+    chart_paths: List[str] = Field(default_factory=list, description="Absolute paths to any charts saved during execution.")
+    error_details: Optional[str] = Field(default=None, description="Final error/traceback if status is 'failure'.")
+
+
 class SupervisorToValidatorPayload(BaseModel):
     """Supervisor sends a draft answer to the Validation Agent for grading."""
     analytical_goal: str = Field(description="The original goal the answer is attempting to solve.")

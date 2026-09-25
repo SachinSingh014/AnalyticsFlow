@@ -9,6 +9,10 @@ class InteractionToSupervisorPayload(BaseModel):
     user_original_prompt: str = Field(description="The user's original message.")
     extracted_goal: str = Field(description="The strict analytical goal extracted from the prompt.")
     detected_constraints: List[str] = Field(description="Any specific constraints, formatting rules, or filters.")
+    dataset_references: List[str] = Field(
+        default_factory=list,
+        description="Exact resolved filenames (e.g. 'ai_hackathon_metrics.csv') mapped from the user's fuzzy mention. Populated by the Interaction Agent via the dataset registry."
+    )
 
 class InteractionToFormatterPayload(BaseModel):
     user_original_prompt: str = Field(description="The user's original message.")

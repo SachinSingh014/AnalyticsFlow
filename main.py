@@ -16,6 +16,7 @@ from src.agents.response_formatter import formatter_node
 from src.core.middleware import start_trace, set_root_span
 from src.memory.checkpointer import load_whiteboard
 from src.memory.sliding_window import push_message
+from src.core.connections import seed_dataset_registry
 
 # ---------------------------------------------------------
 # Routing Functions (Conditional Edges)
@@ -149,6 +150,7 @@ def main():
         sys.exit(1)
 
     print("Compiling LangGraph Workflow...")
+    seed_dataset_registry()
     app = build_graph()
 
     while True:

@@ -1,4 +1,4 @@
-﻿"""
+"""
 src/core/connections.py
 
 Singleton database client factory.
@@ -50,3 +50,61 @@ def get_mongo_db() -> Database:
     if _mongo_client is None:
         _mongo_client = MongoClient(MONGO_URI, serverSelectionTimeoutMS=5000)
     return _mongo_client[MONGO_DB]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Dataset Registry
+# Maps natural-language aliases (what users say) to exact system filenames.
+# This collection is seeded once on startup and read-only at runtime.
+# ─────────────────────────────────────────────────────────────────────────────
+
+DEFAULT_REGISTRY = [
+    {"alias": "hackathon data",  "filename": "ai_hackathon_metrics.csv"},
+    {"alias": "metrics",         "filename": "ai_hackathon_metrics.csv"},
+    {"alias": "hackathon",       "filename": "ai_hackathon_metrics.csv"},
+    {"alias": "ai metrics",      "filename": "ai_hackathon_metrics.csv"},
+    {"alias": "sales data",      "filename": "q3_sales_data.xlsx"},
+    {"alias": "q3 sales",        "filename": "q3_sales_data.xlsx"},
+    {"alias": "sales",           "filename": "q3_sales_data.xlsx"},
+    {"alias": "design doc",      "filename": "system_design_doc.pdf"},
+    {"alias": "system design",   "filename": "system_design_doc.pdf"},
+    {"alias": "design document", "filename": "system_design_doc.pdf"},
+]
+
+
+def seed_dataset_registry() -> None:
+    """
+    Idempotently seeds the `dataset_registry` collection with V1 defaults.
+    Safe to call on every startup — skips seeding if data already exists.
+    """
+    try:
+        db  = get_mongo_db()
+        col = db["dataset_registry"]
+        if col.count_documents({}) == 0:
+            col.insert_many(DEFAULT_REGISTRY)
+            print(f"[DatasetRegistry] Seeded {len(DEFAULT_REGISTRY)} entries.")
+        else:
+            print(f"[DatasetRegistry] Registry already seeded — skipping.")
+    except Exception as e:
+        print(f"[DatasetRegistry] Warning: could not seed registry: {e}")
+
+
+def get_dataset_registry() -> dict:
+    """
+    Fetches the full dataset registry from MongoDB.
+
+    Returns:
+        dict mapping aliases to exact filenames:
+        {'hackathon data': 'ai_hackathon_metrics.csv', ...}
+
+    On failure returns the DEFAULT_REGISTRY as a fallback so the
+    Interaction Agent never crashes even if MongoDB is temporarily down.
+    """
+    try:
+        db   = get_mongo_db()
+        col  = db["dataset_registry"]
+        docs = list(col.find({}, {"_id": 0}))
+        return {doc["alias"]: doc["filename"] for doc in docs}
+    except Exception as e:
+        print(f"[DatasetRegistry] Warning: falling back to defaults: {e}")
+        return {entry["alias"]: entry["filename"] for entry in DEFAULT_REGISTRY}

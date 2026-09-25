@@ -16,6 +16,22 @@ The user experience will intentionally resemble familiar AI applications such as
 
 ---
 
+## 1.5 The Dataset Registry vs Data Objects & Metadata
+
+It is critical to distinguish between the **Dataset Registry** and the actual **Data Objects / Metadata**:
+
+1. **The Dataset Registry (Alias Mapping):**
+   - The registry is simply a mapping list of the datasets uploaded by the user. 
+   - It acts as an address book. When a user refers to "the Q3 sales data" in natural language, the registry resolves this fuzzy alias to the exact system filename (e.g., `q3_sales_data_final.xlsx`).
+   - The registry does *not* contain the actual data or column schemas.
+
+2. **Metadata and Data Objects:**
+   - These are separate physical and conceptual assets created by the **Data Ingestion Pipeline**.
+   - When a user uploads a file, the ingestion pipeline reads it, converts it into a standardized **Data Object** (e.g., a cleaned CSV/Parquet file, or a Vector DB chunk), and extracts the **Metadata** (e.g., column names, data types, statistical profiles).
+   - This metadata is stored in a separate metadata database (like SQLite/JSON) for the Data Strategist to read, while the Data Objects are stored in the filesystem/database for the Code Executor or Semantic Retriever to query.
+
+---
+
 ## 2. User File Upload Experience
 
 The file-upload experience will follow a ChatGPT/Gemini-style chat interface.

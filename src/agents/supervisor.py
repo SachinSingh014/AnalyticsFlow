@@ -113,11 +113,23 @@ def supervisor_node(state: AgentState) -> AgentState:
         goal            = payload.extracted_goal
         original_prompt = payload.user_original_prompt
         constraints     = ", ".join(payload.detected_constraints) if payload.detected_constraints else "None"
+        incoming_datasets = getattr(payload, 'dataset_references', [])
+    elif isinstance(payload, dict) and "extracted_goal" in payload:
+        # LangGraph often serializes Pydantic models to dicts between nodes
+        goal            = payload.get("extracted_goal", "Unknown goal")
+        original_prompt = payload.get("user_original_prompt", "")
+        constraints     = ", ".join(payload.get("detected_constraints", [])) or "None"
+        incoming_datasets = payload.get("dataset_references", [])
     else:
         # May be a return payload from a sub-agent (code executor result, etc.)
         goal            = whiteboard.current_goal or "Unknown goal"
         original_prompt = state.get("user_original_prompt", "")
         constraints     = "None"
+        incoming_datasets = []
+
+    # Inject the exact filenames resolved by the Interaction Agent into the whiteboard
+    if not whiteboard.active_datasets and incoming_datasets:
+        whiteboard.active_datasets = incoming_datasets
 
     established_facts = whiteboard.established_facts or []
 

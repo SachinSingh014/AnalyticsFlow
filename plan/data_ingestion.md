@@ -28,7 +28,9 @@ It is critical to distinguish between the **Dataset Registry** and the actual **
 2. **Metadata and Data Objects:**
    - These are separate physical and conceptual assets created by the **Data Ingestion Pipeline**.
    - When a user uploads a file, the ingestion pipeline reads it, converts it into a standardized **Data Object** (e.g., a cleaned CSV/Parquet file, or a Vector DB chunk), and extracts the **Metadata** (e.g., column names, data types, statistical profiles).
+   - *For the exact JSON schema formats extracted by this pipeline, see [Metadata Schema Architecture](metadata_schema.md).*
    - This metadata is stored in a separate metadata database (like SQLite/JSON) for the Data Strategist to read, while the Data Objects are stored in the filesystem/database for the Code Executor or Semantic Retriever to query.
+
 
 ---
 

@@ -17,9 +17,9 @@ The Supervisor does NOT:
 """
 
 import json
-import re
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.messages import SystemMessage, HumanMessage
 from src.schemas.state_models import AgentState, WhiteboardState
 from src.schemas.envelopes import (
     InteractionToSupervisorPayload,
@@ -126,51 +126,38 @@ def supervisor_node(state: AgentState) -> AgentState:
     raw_memory   = fetch_global_memory("user_sachin_7749")
     user_context = format_memory(raw_memory)
 
-    # --- Build the LLM ---
-    # We use JSON mode to force valid JSON, avoiding LangChain parser quirks
+    # --- Build the LLM with structured output ---
+    # with_structured_output enforces the full SupervisorDecision schema at the
+    # API level so the model cannot output conversational prose instead of JSON.
     llm = ChatGroq(
         model="qwen/qwen3.8-27b",
         temperature=0.0,
-        model_kwargs={"response_format": {"type": "json_object"}}
-    )
+    ).with_structured_output(SupervisorDecision)
 
-    prompt = ChatPromptTemplate.from_messages([
-        ("system", SUPERVISOR_SYSTEM_PROMPT),
-        ("human", "Make your decision now.")
-    ])
-
-    chain = prompt | llm
-
-    # Inject the JSON schema instructions
+    # Inject the JSON schema into the system prompt so the model knows the
+    # exact field names and types it must fill (belt-and-suspenders approach).
     schema_str = json.dumps(SupervisorDecision.model_json_schema(), indent=2)
 
-    raw_response = chain.invoke({
-        "whiteboard":        _whiteboard_to_str(whiteboard),
-        "goal":              goal,
-        "original_prompt":   original_prompt,
-        "constraints":       constraints,
-        "established_facts": json.dumps(established_facts),
-        "status":            whiteboard.status,
-        "user_context":      user_context,
-        "schema_instructions": schema_str,
-    })
-
-    # Robustly parse the output (strip markdown fences if they exist)
-    content = raw_response.content.strip()
-    if content.startswith("```"):
-        # Extract between the backticks
-        match = re.search(r"```(?:json)?(.*?)```", content, re.DOTALL)
-        if match:
-            content = match.group(1).strip()
+    messages = [
+        SystemMessage(content=SUPERVISOR_SYSTEM_PROMPT.format(
+            whiteboard        = _whiteboard_to_str(whiteboard),
+            goal              = goal,
+            original_prompt   = original_prompt,
+            constraints       = constraints,
+            established_facts = json.dumps(established_facts),
+            status            = whiteboard.status,
+            user_context      = user_context,
+            schema_instructions = schema_str,
+        )),
+        HumanMessage(content="Make your decision now."),
+    ]
 
     try:
-        parsed_json = json.loads(content)
-        decision = SupervisorDecision.model_validate(parsed_json)
+        decision: SupervisorDecision = llm.invoke(messages)
     except Exception as e:
-        # Return a fallback gracefully so the system doesn't crash
         return {
-            "action_type": "task_complete",
-            "final_response": f"Supervisor JSON parsing failed: {e}. Raw Output: {content[:100]}..."
+            "action_type":    "task_complete",
+            "final_response": f"Supervisor structured output failed: {e}"
         }
 
     # --- Apply the decision ---

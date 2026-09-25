@@ -142,7 +142,7 @@ def supervisor_node(state: AgentState) -> AgentState:
     # with_structured_output enforces the full SupervisorDecision schema at the
     # API level so the model cannot output conversational prose instead of JSON.
     llm = ChatGroq(
-        model="qwen/qwen3.8-27b",
+        model="openai/gpt-oss-120b",
         temperature=0.0,
     ).with_structured_output(SupervisorDecision)
 

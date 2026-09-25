@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 # Project-root resolution (works regardless of CWD at launch time)
 # ─────────────────────────────────────────────────────────────────────────────
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
-_DATA_DIR     = _PROJECT_ROOT / "data_ingestion" / "data"
+_DATA_DIR     = _PROJECT_ROOT / "data" / "mock"
 _SCRATCH_DIR  = _PROJECT_ROOT / "scratch"
 
 # ─────────────────────────────────────────────────────────────────────────────

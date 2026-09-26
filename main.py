@@ -13,7 +13,7 @@ from src.agents.data_strategist import data_strategist_node
 from src.agents.code_executor import code_executor_node
 from src.agents.validation import validation_node
 from src.agents.response_formatter import formatter_node
-from src.core.middleware import start_trace, set_root_span
+from src.core.middleware import start_trace, set_root_span, set_session_id
 from src.memory.checkpointer import load_whiteboard
 from src.memory.sliding_window import push_message
 from src.core.connections import seed_dataset_registry
@@ -175,6 +175,7 @@ def main():
             # session_id stays fixed so whiteboard & sliding window persist.
             import uuid
             session_id = f"sess_{uuid.uuid4().hex[:12]}"
+            set_session_id(session_id)
             print(f"\n[New chat session started: {session_id}]")
             print("Type 'exit' or 'quit' at any time to return to the main menu.\n")
             print("Hello, how can I help you today?")

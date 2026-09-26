@@ -31,6 +31,7 @@ from typing import Optional, Any
 
 _current_trace_id: ContextVar[Optional[str]] = ContextVar("trace_id", default=None)
 _current_parent_span_id: ContextVar[Optional[str]] = ContextVar("parent_span_id", default=None)
+_current_session_id: ContextVar[Optional[str]] = ContextVar("session_id", default=None)
 
 # ---------------------------------------------------------
 # Trace lifecycle
@@ -62,6 +63,10 @@ def get_trace_id() -> Optional[str]:
 def set_trace_id(trace_id: str):
     """Restore a trace_id into context (used by async background tasks)."""
     _current_trace_id.set(trace_id)
+
+def set_session_id(session_id: str):
+    """Sets the current session_id so it can be attached to trace logs."""
+    _current_session_id.set(session_id)
 
 # ---------------------------------------------------------
 # Log directory
@@ -161,6 +166,7 @@ def _build_log_entry(
 ) -> dict:
     return {
         "trace_id": _current_trace_id.get(),
+        "session_id": _current_session_id.get(),
         "span_id": span_id,
         "parent_span_id": parent_span_id,   # Fix 1 & 2: static, never self-referential
         "timestamp": datetime.datetime.utcnow().isoformat() + "Z",

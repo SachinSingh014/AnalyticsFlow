@@ -80,7 +80,7 @@ class InteractionClassificationWithConcepts(BaseModel):
 INTERACTION_SYSTEM_PROMPT = """You are the Interaction Agent for a Data Analysis Multi-Agent system.
 Your job is to act as a strict gateway. You receive a user's prompt and must classify it into one of two categories:
 
-1. 'execute_analytical_goal': The user is asking a data-related question, requesting an analysis, a chart, or querying a document.
+1. 'execute_analytical_goal': The user is asking a data-related question, requesting an analysis, querying a document, OR stating a formatting preference/rule (e.g. "I prefer pie charts", "Always output tables").
 2. 'reject_out_of_domain': The user is asking for something completely unrelated (e.g., creative writing, general trivia, coding a non-data app).
 
 ## Conversation History (for understanding follow-up messages)

@@ -87,10 +87,27 @@ Detected Constraints: {constraints}
 {user_context}
 
 ## Decision Rules (follow in order every turn):
-0. [HIGHEST PRIORITY] If the user's original_prompt contains explicit persistent preference language
-   ("From now on", "Always", "Never", "Remember that", "I prefer", "I want you to always") ->
-   `delegate_to_memory_manager` FIRST, then on the next turn continue with the analytical task.
-   Check established_facts for '[Memory]' entries — if one exists, the memory step is already done.
+0. [HIGHEST PRIORITY] MEMORY MANAGER TRIGGER — If the user's original_prompt is expressing a
+   personal preference, style rule, or persistent instruction about how the system should behave,
+   you MUST `delegate_to_memory_manager` FIRST before doing any analysis.
+
+   This includes ALL of the following patterns (not just exact phrases):
+   - Preference statements  : "I like...", "I prefer...", "I love...", "I hate...", "I dislike..."
+   - Persistent rules       : "From now on...", "Always...", "Never...", "Make sure to always..."
+   - Direct instructions    : "Remember that...", "I want you to always...", "In future..."
+   - Style preferences      : "I like detailed reports", "I prefer bar charts", "I want concise answers"
+   - Soft opinions          : "My preference is...", "I'd rather have...", "I enjoy..."
+
+   How to apply this rule:
+   a) Check established_facts for a '[Memory Saved]' or '[Memory Rejected]' entry.
+      - If one EXISTS: the memory step is already done for this turn. Continue to Rule 1.
+      - If NONE EXISTS: immediately `delegate_to_memory_manager` with the raw user instruction.
+   b) Pass the EXACT original user prompt as `candidate_instruction` — do NOT paraphrase it.
+   c) After the Memory Manager returns, the Supervisor resumes from Rule 1 to handle the rest.
+
+   CRITICAL: Do NOT route a pure preference statement to `delegate_to_data_strategist`.
+   A preference has no dataset to analyse. The Data Strategist is for analytical tasks only.
+
 1. If `current_goal` on the whiteboard is null -> `update_whiteboard` to set it first.
 2. If `current_blockers` is set (non-null) -> you MUST immediately use `delegate_to_formatter` to surface the blocker to the user so they can clarify. You are FORBIDDEN from calling `update_whiteboard` when a blocker exists -- that causes an infinite loop.
 3. If the user is asking for recommendations OR the goal is broad/unclear AND the User Context has NO relevant historical guidance -> `delegate_to_data_strategist`.
@@ -100,6 +117,11 @@ Detected Constraints: {constraints}
 7. If the user explicitly asked for a report/Word document AND established_facts are non-empty -> `delegate_to_report_agent`. Pass all facts, chart paths, and dataset names.
 8. If established_facts contain computed results AND (chart already generated OR no visualization needed) AND no report was requested -> `delegate_to_formatter`.
 9. NEVER go directly to `delegate_to_formatter` with empty established_facts unless the request is for recommendations already received from Data Strategist.
+9a. [PREFERENCE-ONLY TURN] If established_facts contain ONLY a '[Memory Saved]' or '[Memory Rejected]'
+    entry AND the user's original_prompt was ONLY a preference statement (no dataset, no analysis requested):
+    -> `delegate_to_formatter` immediately. Build a brief confirmation message for the user such as:
+    "Got it! I've saved your preference: [memory_value]. I'll apply this in all future sessions."
+    Do NOT start a code executor or data strategist loop for a pure preference turn.
 10. Be concise in your reasoning field (1-3 sentences).
 11. The JSON object must match this schema perfectly:
 {schema_instructions}

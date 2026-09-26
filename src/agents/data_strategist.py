@@ -160,8 +160,15 @@ Given the user's goal and the available dataset metadata, identify meaningful an
 Write your analysis plan as clear, structured text. Do NOT output JSON here."""
 
 # Step 2 — Formatting Phase instruction appended to the research conversation
-FORMAT_INSTRUCTION = """Based on your research and analysis above, now produce your final structured output in JSON format.
-Return ALL recommended operations you identified. Do not omit any fields. The output must be a valid JSON object matching the provided schema."""
+# Explicitly includes the schema so the model knows the exact field names.
+FORMAT_INSTRUCTION_TEMPLATE = """Based on your research and analysis above, now produce your final structured output.
+You MUST return a valid JSON object. No markdown, no explanation — ONLY raw JSON.
+
+The JSON object MUST use these EXACT field names:
+{schema_instructions}
+
+Example of the structure:
+{{"dataset_assessment": {{"type": "structured_tabular", "summary": "..."}}, "recommended_operations": [{{"operation": "...", "reason": "...", "priority": "high", "required_data": ["col1"]}}], "status": "success", "reason": null}}"""
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -255,22 +262,31 @@ def data_strategist_node(state: AgentState) -> AgentState:
         logger.warning("DataStrategist: Reached max tool rounds. Proceeding with current context.")
 
     # ─────────────────────────────────────────────────────────────────────────
-    # STEP 2 — Formatting Phase (with_structured_output — schema-enforced)
-    # Using with_structured_output() forces the LLM to comply with the full
-    # Pydantic schema at the API level. The LLM cannot omit required fields
-    # (like `status`) the way it could with a plain json_object prompt.
+    # STEP 2 — Formatting Phase (raw LLM + manual JSON parsing)
+    # Using raw ChatGroq + json.loads() instead of with_structured_output to
+    # avoid Groq open-source model hallucinating field names.
     # ─────────────────────────────────────────────────────────────────────────
+    schema_str     = json.dumps(DataStrategistToSupervisorPayload.model_json_schema(), indent=2)
+    format_instruction = FORMAT_INSTRUCTION_TEMPLATE.format(schema_instructions=schema_str)
+
     format_llm = ChatGroq(
         model="openai/gpt-oss-20b",
         temperature=0.0,
-    ).with_structured_output(DataStrategistToSupervisorPayload, method="json_mode")
+    )
 
-    # Append a human instruction asking the LLM to now produce the structured output.
-    # Keep the full research conversation history as context.
-    format_messages = messages + [HumanMessage(content=FORMAT_INSTRUCTION)]
+    format_messages = messages + [HumanMessage(content=format_instruction)]
 
+    strategy: DataStrategistToSupervisorPayload
     try:
-        strategy: DataStrategistToSupervisorPayload = format_llm.invoke(format_messages)
+        raw_response = format_llm.invoke(format_messages)
+        raw_text = raw_response.content.strip()
+        # Strip markdown fences if the model wraps output in ```json ... ```
+        if raw_text.startswith("```"):
+            raw_text = raw_text.split("```")[1]
+            if raw_text.startswith("json"):
+                raw_text = raw_text[4:]
+        parsed   = json.loads(raw_text)
+        strategy = DataStrategistToSupervisorPayload(**parsed)
     except Exception as e:
         logger.error(f"DataStrategist: Structured output formatting failed: {e}")
         strategy = DataStrategistToSupervisorPayload(

@@ -1,4 +1,4 @@
-﻿"""
+"""
 src/memory/sliding_window.py
 
 Reads and writes the recent message sliding window from Redis (Layer 1).
@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import datetime
 from src.core.connections import get_redis
+from src.core.middleware import capture_event
 
 _MAX_WINDOW  = 6       # Maximum number of messages to keep in RAM
 _TTL_SECONDS = 86400   # 24 hours
@@ -23,6 +24,7 @@ def _key(session_id: str) -> str:
     return f"session:{session_id}:sliding_window"
 
 
+@capture_event(agent_name="SlidingWindow", action_type="MEMORY_READ")
 def fetch_recent_messages(session_id: str, limit: int = _MAX_WINDOW) -> list[dict]:
     """
     Return the most recent `limit` messages for the session.
@@ -38,6 +40,7 @@ def fetch_recent_messages(session_id: str, limit: int = _MAX_WINDOW) -> list[dic
         return []
 
 
+@capture_event(agent_name="SlidingWindow", action_type="MEMORY_WRITE")
 def push_message(session_id: str, role: str, content: str, agent: str | None = None) -> None:
     """
     Append a new message to the sliding window and evict the oldest if over limit.

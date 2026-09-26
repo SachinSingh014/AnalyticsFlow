@@ -1,4 +1,4 @@
-﻿"""
+"""
 src/memory/checkpointer.py
 
 Redis-backed persistence for the WhiteboardState (Analytical State).
@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 from src.core.connections import get_redis
 from src.schemas.state_models import WhiteboardState
+from src.core.middleware import capture_event
 
 _TTL_SECONDS = 86400   # 24 hours
 
@@ -23,6 +24,7 @@ def _key(session_id: str) -> str:
     return f"checkpoint:{session_id}:whiteboard"
 
 
+@capture_event(agent_name="Checkpointer", action_type="MEMORY_READ")
 def load_whiteboard(session_id: str) -> WhiteboardState | None:
     """
     Load a WhiteboardState from Redis for the given session.
@@ -40,6 +42,7 @@ def load_whiteboard(session_id: str) -> WhiteboardState | None:
         return None
 
 
+@capture_event(agent_name="Checkpointer", action_type="MEMORY_WRITE")
 def save_whiteboard(session_id: str, whiteboard: WhiteboardState) -> None:
     """
     Persist the current WhiteboardState to Redis.

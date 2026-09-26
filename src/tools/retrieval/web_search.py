@@ -16,12 +16,19 @@ Usage:
     result = web_search_tool.run("standard KPIs for retail sales data")
 """
 
+from langchain_core.tools import tool
 from langchain_community.tools import DuckDuckGoSearchRun
+from src.core.middleware import capture_event
 
-# ── Singleton tool instance ───────────────────────────────────────────────────
-# Instantiated once at import time; safe to share across agents since
-# DuckDuckGoSearchRun holds no mutable per-request state.
-web_search_tool = DuckDuckGoSearchRun()
+# Internal instance for the wrapper to use
+_ddg_search = DuckDuckGoSearchRun()
+
+
+@tool
+@capture_event(agent_name="WebSearchTool", action_type="TOOL_CALL")
+def web_search_tool(query: str) -> str:
+    """Search the web for information using DuckDuckGo."""
+    return _ddg_search.run(query)
 
 
 def get_web_search_tools() -> list:

@@ -1,4 +1,4 @@
-﻿"""
+"""
 src/memory/global_store.py
 
 Reads the user-level Global Memory (Layer 3) from MongoDB.
@@ -8,8 +8,10 @@ This module is READ-ONLY from the agent perspective.
 
 from __future__ import annotations
 from src.core.connections import get_mongo_db
+from src.core.middleware import capture_event
 
 
+@capture_event(agent_name="GlobalStore", action_type="MEMORY_READ")
 def fetch_global_memory(user_id: str) -> dict:
     """
     Fetch all global memory entries for a user from MongoDB

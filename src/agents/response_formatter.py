@@ -1,3 +1,4 @@
+import os
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from src.schemas.state_models import AgentState
@@ -43,7 +44,8 @@ def formatter_node(state: AgentState) -> AgentState:
     # Initialize the Groq model
     llm = ChatGroq(
         model="openai/gpt-oss-20b", 
-        temperature=0.7 # A bit of temperature for natural language formulation
+        temperature=0.7, # A bit of temperature for natural language formulation
+        api_key=os.environ.get("GROQ_API_KEY_FORMATTER"),
     )
     
     # --- Route 1: Out of Domain Rejection ---

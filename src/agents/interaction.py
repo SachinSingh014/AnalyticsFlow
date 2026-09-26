@@ -15,6 +15,7 @@ which uses deterministic lookups (MongoDB registry + inverted column index)
 to convert fuzzy concepts into exact filenames.
 """
 
+import os
 import json
 from langchain_groq import ChatGroq
 from langchain_core.messages import SystemMessage, HumanMessage
@@ -149,6 +150,7 @@ def interaction_node(state: AgentState) -> AgentState:
     llm = ChatGroq(
         model="openai/gpt-oss-20b",
         temperature=0.0,
+        api_key=os.environ.get("GROQ_API_KEY_INTERACTION"),
     )
 
     messages = [

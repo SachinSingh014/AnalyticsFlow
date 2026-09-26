@@ -210,6 +210,7 @@ def data_strategist_node(state: AgentState) -> AgentState:
     research_llm = ChatGroq(
         model="openai/gpt-oss-20b",
         temperature=0.0,
+        api_key=os.environ.get("GROQ_API_KEY_DATA_STRATEGIST"),
     ).bind_tools(_tools)
 
     # Build initial message history
@@ -272,6 +273,7 @@ def data_strategist_node(state: AgentState) -> AgentState:
     format_llm = ChatGroq(
         model="openai/gpt-oss-20b",
         temperature=0.0,
+        api_key=os.environ.get("GROQ_API_KEY_DATA_STRATEGIST"),
     )
 
     format_messages = messages + [HumanMessage(content=format_instruction)]

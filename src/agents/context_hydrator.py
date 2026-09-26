@@ -24,10 +24,11 @@ from src.schemas.state_models import AgentState, WhiteboardState
 from src.schemas.envelopes import InteractionToSupervisorPayload
 from src.core.metadata_loader import get_inverted_column_index, load_dataset_metadata
 from src.core.connections import get_dataset_registry
+from src.core.middleware import capture_event
 
 logger = logging.getLogger(__name__)
 
-
+@capture_event(agent_name="ContextHydrator", action_type="AGENT_THINKING")
 def context_hydrator_node(state: AgentState) -> AgentState:
     """
     Deterministic LangGraph node that resolves extracted concepts into dataset
@@ -57,7 +58,7 @@ def context_hydrator_node(state: AgentState) -> AgentState:
         logger.debug("[ContextHydrator] No extracted concepts — nothing to resolve.")
         return {"whiteboard": whiteboard}
 
-    logger.info(f"[ContextHydrator] Resolving concepts: {extracted_concepts}")
+    print(f"[ContextHydrator] Resolving concepts: {extracted_concepts}")
 
     # ── Load lookup structures ────────────────────────────────────────────────
     registry       = get_dataset_registry()        # alias → filename
@@ -74,7 +75,7 @@ def context_hydrator_node(state: AgentState) -> AgentState:
         if concept_lower in registry:
             filename = registry[concept_lower]
             resolved_datasets.add(filename)
-            logger.info(f"[ContextHydrator] '{concept}' → '{filename}' (registry alias match)")
+            print(f"[ContextHydrator] '{concept}' → '{filename}' (registry alias match)")
             continue
 
         # ── Priority 2 & 3: Column name lookup in Inverted Index ──────────────
@@ -84,7 +85,7 @@ def context_hydrator_node(state: AgentState) -> AgentState:
             # Unambiguous: column exists in exactly one dataset
             filename = matching_datasets[0]
             resolved_datasets.add(filename)
-            logger.info(f"[ContextHydrator] '{concept}' → '{filename}' (column index, unambiguous)")
+            print(f"[ContextHydrator] '{concept}' → '{filename}' (column index, unambiguous)")
 
         elif len(matching_datasets) > 1:
             # Ambiguous: same column name exists in multiple datasets — set blocker
@@ -94,11 +95,11 @@ def context_hydrator_node(state: AgentState) -> AgentState:
                 f"Please ask the user to clarify which dataset they are referring to."
             )
             blockers.append(blocker_msg)
-            logger.warning(f"[ContextHydrator] Ambiguous concept '{concept}' → {matching_datasets}")
+            print(f"[ContextHydrator] Ambiguous concept '{concept}' → {matching_datasets}")
 
         else:
             # No match found — this concept is unresolvable (e.g., a verb or stop word)
-            logger.debug(f"[ContextHydrator] '{concept}' matched nothing — skipping.")
+            print(f"[ContextHydrator] '{concept}' matched nothing — skipping.")
 
     # ── Update the whiteboard ─────────────────────────────────────────────────
     wb_dict = whiteboard.model_dump()
@@ -122,12 +123,12 @@ def context_hydrator_node(state: AgentState) -> AgentState:
             meta = load_dataset_metadata(filename)
             if meta:
                 metadata_cache[filename] = meta
-                logger.info(f"[ContextHydrator] Pre-loaded metadata for '{filename}'")
+                print(f"[ContextHydrator] Pre-loaded metadata for '{filename}'")
 
     wb_dict["active_dataset_metadata"] = metadata_cache
     new_whiteboard = WhiteboardState(**wb_dict)
 
-    logger.info(
+    print(
         f"[ContextHydrator] Resolved active_datasets: {wb_dict['active_datasets']} | "
         f"Blockers: {'yes' if blockers else 'none'}"
     )

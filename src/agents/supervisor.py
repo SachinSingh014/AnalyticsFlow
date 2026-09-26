@@ -16,6 +16,7 @@ The Supervisor does NOT:
   - Write the final response prose (that's the Response Formatter).
 """
 
+import os
 import json
 from langchain_groq import ChatGroq
 from langchain_core.messages import SystemMessage, HumanMessage
@@ -125,23 +126,31 @@ def supervisor_node(state: AgentState) -> AgentState:
     whiteboard: WhiteboardState = state.get("whiteboard") or WhiteboardState()
 
     # Unpack the goal from the Interaction Agent's payload
+    is_new_interaction = False
     if isinstance(payload, InteractionToSupervisorPayload):
         goal            = payload.extracted_goal
         original_prompt = payload.user_original_prompt
         constraints     = ", ".join(payload.detected_constraints) if payload.detected_constraints else "None"
         incoming_datasets = getattr(payload, 'dataset_references', [])
+        is_new_interaction = True
     elif isinstance(payload, dict) and "extracted_goal" in payload:
         # LangGraph often serializes Pydantic models to dicts between nodes
         goal            = payload.get("extracted_goal", "Unknown goal")
         original_prompt = payload.get("user_original_prompt", "")
         constraints     = ", ".join(payload.get("detected_constraints", [])) or "None"
         incoming_datasets = payload.get("dataset_references", [])
+        is_new_interaction = True
     else:
         # May be a return payload from a sub-agent (code executor result, etc.)
         goal            = whiteboard.current_goal or "Unknown goal"
         original_prompt = state.get("user_original_prompt", "")
         constraints     = "None"
         incoming_datasets = []
+
+    # If this is a new interaction, ensure the whiteboard goal is updated and facts are cleared.
+    if is_new_interaction:
+        whiteboard.current_goal = goal
+        whiteboard.established_facts = []
 
     # Inject the exact filenames resolved by the Interaction Agent into the whiteboard
     if not whiteboard.active_datasets and incoming_datasets:
@@ -182,6 +191,7 @@ def supervisor_node(state: AgentState) -> AgentState:
     llm = ChatGroq(
         model="openai/gpt-oss-120b",
         temperature=0.0,
+        api_key=os.environ.get("GROQ_API_KEY_SUPERVISOR"),
     ).with_structured_output(SupervisorDecision, method="json_mode")
 
     # Inject the JSON schema into the system prompt so the model knows the

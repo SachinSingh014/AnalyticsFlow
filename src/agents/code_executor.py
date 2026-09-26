@@ -17,8 +17,8 @@ Safety model:
   - The main LangGraph process is never touched by generated code.
   - sys.executable guarantees the correct virtual-environment interpreter.
 """
-
 import re
+import os
 import sys
 import uuid
 import logging
@@ -108,6 +108,7 @@ def _build_llm():
     return ChatGroq(
         model="openai/gpt-oss-120b",
         temperature=0.0,
+        api_key=os.environ.get("GROQ_API_KEY_CODE_EXECUTOR"),
     )
 
 

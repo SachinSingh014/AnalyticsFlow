@@ -47,9 +47,14 @@ You receive a structured analytical goal and must decide the SINGLE BEST next ac
    - The user explicitly asks for recommendations (e.g. 'What can I do with this data?').
    - The user asks for analysis but the User Context (Global Memory) has NO relevant historical guidance to inform your approach.
    Do NOT use this if the user has given a clear, specific analytical question AND the User Context already provides relevant guidance.
-4. **delegate_to_validator**: Send a draft answer for quality grading. Use after facts are established.
-5. **delegate_to_formatter**: Pass validated facts to be rendered as a user-facing answer. Use as the final step.
-6. **task_complete**: Signal that nothing more needs to be done (use ONLY if formatter has already been called).
+4. **delegate_to_chart_tool**: Generate a chart from computed results. Use ONLY after the Code Executor has successfully produced numeric results in established_facts.
+   - YOU must decide the chart type (bar/line/scatter/pie/histogram/area).
+   - YOU must extract the exact numbers from established_facts and populate the `data` list.
+   - YOU must define `x_axis`, `y_axis`, and `title`. The tool cannot access the whiteboard itself.
+   - Do NOT delegate to chart_tool if established_facts are empty or contain only recommendations.
+5. **delegate_to_validator**: Send a draft answer for quality grading. Use after facts are established.
+6. **delegate_to_formatter**: Pass validated facts to be rendered as a user-facing answer. Use as the final step.
+7. **task_complete**: Signal that nothing more needs to be done (use ONLY if formatter has already been called).
 
 ## The JSON Whiteboard (Your State — Read/Write):
 {whiteboard}
@@ -77,10 +82,11 @@ Detected Constraints: {constraints}
 3. If the user is asking for recommendations OR the goal is broad/unclear AND the User Context has NO relevant historical guidance → `delegate_to_data_strategist`.
 4. If the established_facts already contain Data Strategist recommendations AND no specific computation has been done yet → `delegate_to_formatter` to present those recommendations to the user.
 5. If the user's goal is a specific, concrete analytical question (e.g. "calculate revenue", "compare regions") AND facts are not yet established → `delegate_to_code_executor`.
-6. If established_facts contain real computed results → `delegate_to_formatter` to render the final answer.
-7. NEVER go directly to `delegate_to_formatter` with empty established_facts unless the request is for recommendations that you have already received from the Data Strategist.
-8. Be concise in your reasoning field (1-3 sentences).
-9. The JSON object must match this schema perfectly:
+6. If established_facts contain real computed results AND the result would benefit from a visualization (e.g. comparisons, rankings, trends) → `delegate_to_chart_tool`. You MUST extract the numbers yourself from established_facts to build the payload.
+7. If established_facts contain computed results AND a chart has already been generated (look for '[Chart Artifact]' in facts) OR visualization is not needed → `delegate_to_formatter`.
+8. NEVER go directly to `delegate_to_formatter` with empty established_facts unless the request is for recommendations that you have already received from the Data Strategist.
+9. Be concise in your reasoning field (1-3 sentences).
+10. The JSON object must match this schema perfectly:
 {schema_instructions}
 
 ## STRICT SCHEMA ADHERENCE RULES (NEVER VIOLATE):
@@ -274,6 +280,19 @@ def supervisor_node(state: AgentState) -> AgentState:
             "whiteboard":  new_whiteboard,
             "action_type": "delegate_to_data_strategist",
             "payload":     ds_payload,
+        }
+
+    # Action 2.75: Delegate to Chart Tool
+    elif decision.action == "delegate_to_chart_tool" and decision.chart_tool_payload:
+        wb_dict = whiteboard.model_dump()
+        wb_dict["status"] = "generating_chart"
+        new_whiteboard = WhiteboardState(**wb_dict)
+        print(f"[Supervisor] Delegating to Chart Tool: {decision.chart_tool_payload.chart_type} chart — '{decision.chart_tool_payload.title}'")
+
+        return {
+            "whiteboard":  new_whiteboard,
+            "action_type": "delegate_to_chart_tool",
+            "payload":     decision.chart_tool_payload,
         }
 
     # Action 3: Delegate to Validator

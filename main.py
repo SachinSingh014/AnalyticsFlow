@@ -16,6 +16,7 @@ from src.agents.context_hydrator import context_hydrator_node
 from src.agents.supervisor import supervisor_node
 from src.agents.data_strategist import data_strategist_node
 from src.agents.code_executor import code_executor_node
+from src.agents.chart_node import chart_node
 from src.agents.validation import validation_node
 from src.agents.response_formatter import formatter_node
 from src.core.middleware import start_trace, set_root_span, set_session_id
@@ -41,11 +42,12 @@ def route_supervisor(state: AgentState) -> str:
     """
     Route after Supervisor decision.
     The Supervisor emits one of these action_types per turn:
-      - supervisor_loop          → loop back to Supervisor (after whiteboard update or child return)
+      - supervisor_loop           → loop back to Supervisor (after whiteboard update or child return)
       - delegate_to_code_executor → route to Code Executor
-      - delegate_to_validator    → route to Validation Agent
-      - delegate_to_formatter    → route to Response Formatter
-      - task_complete            → end the graph
+      - delegate_to_chart_tool    → route to Chart Tool
+      - delegate_to_validator     → route to Validation Agent
+      - delegate_to_formatter     → route to Response Formatter
+      - task_complete             → end the graph
     """
     action = state.get("action_type")
     if action == "supervisor_loop":
@@ -54,6 +56,8 @@ def route_supervisor(state: AgentState) -> str:
         return "data_strategist"
     elif action == "delegate_to_code_executor":
         return "code_executor"
+    elif action == "delegate_to_chart_tool":
+        return "chart_tool"
     elif action == "delegate_to_validator":
         return "validator"
     elif action == "delegate_to_formatter":
@@ -87,6 +91,7 @@ def build_graph():
     workflow.add_node("supervisor",        supervisor_node)
     workflow.add_node("data_strategist",   data_strategist_node)
     workflow.add_node("code_executor",     code_executor_node)
+    workflow.add_node("chart_tool",        chart_node)
     workflow.add_node("validator",         validation_node)
     workflow.add_node("formatter",         formatter_node)
 
@@ -113,6 +118,7 @@ def build_graph():
             "supervisor":       "supervisor",
             "data_strategist":  "data_strategist",
             "code_executor":    "code_executor",
+            "chart_tool":       "chart_tool",
             "validator":        "validator",
             "formatter":        "formatter",
             END: END,
@@ -129,6 +135,13 @@ def build_graph():
     # Code Executor → back to Supervisor
     workflow.add_conditional_edges(
         "code_executor",
+        route_child_agent,
+        {"supervisor": "supervisor"}
+    )
+
+    # Chart Tool → back to Supervisor
+    workflow.add_conditional_edges(
+        "chart_tool",
         route_child_agent,
         {"supervisor": "supervisor"}
     )

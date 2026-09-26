@@ -76,6 +76,38 @@ class SupervisorToFormatterPayload(BaseModel):
     output_format_hint: Optional[str] = Field(default=None, description="Any formatting hints (e.g., 'use a table').")
 
 
+class SupervisorToChartToolPayload(BaseModel):
+    """Supervisor delegates chart generation to the Generate Chart Tool.
+    The Supervisor MUST extract the exact numbers from established_facts before populating this.
+    The tool itself does NOT access the whiteboard or perform analysis.
+    """
+    chart_type: Literal["bar", "line", "scatter", "pie", "histogram", "area"] = Field(
+        description="The chart type chosen by the Supervisor. Must be one of the supported types."
+    )
+    data: List[Dict[str, Any]] = Field(
+        description=(
+            "Structured list of dicts containing the exact numbers to visualize. "
+            "Example: [{\"sales_rep\": \"Alice\", \"revenue\": 49968.99}, ...]. "
+            "The Supervisor must parse these from established_facts."
+        )
+    )
+    x_axis: str = Field(description="The dict key to use as the X axis (categories/labels).")
+    y_axis: Optional[str] = Field(
+        default=None,
+        description="The dict key to use as the Y axis (values). Not required for histogram."
+    )
+    title: str = Field(description="Descriptive chart title chosen by the Supervisor.")
+
+
+class ChartToolToSupervisorPayload(BaseModel):
+    """Structured result returned from the Generate Chart Tool back to the Supervisor."""
+    status: Literal["success", "error"] = Field(description="Whether the chart was generated successfully.")
+    chart_id: Optional[str] = Field(default=None, description="Unique ID of the chart artifact.")
+    chart_type: Optional[str] = Field(default=None, description="The chart type that was generated.")
+    chart_path: Optional[str] = Field(default=None, description="Absolute filesystem path to the saved chart .png.")
+    error: Optional[str] = Field(default=None, description="Error description if status is 'error'.")
+
+
 class SupervisorToDataStrategistPayload(BaseModel):
     """Supervisor asks the Data Strategist to evaluate available datasets and recommend analyses."""
     user_goal: str = Field(description="The user's original analytical intent or question (may be broad or recommendation-seeking).")
@@ -146,6 +178,7 @@ class SupervisorDecision(BaseModel):
         "update_whiteboard",
         "delegate_to_code_executor",
         "delegate_to_data_strategist",
+        "delegate_to_chart_tool",
         "delegate_to_validator",
         "delegate_to_formatter",
         "task_complete"
@@ -163,6 +196,10 @@ class SupervisorDecision(BaseModel):
     data_strategist_payload: Optional[SupervisorToDataStrategistPayload] = Field(
         default=None,
         description="Populate ONLY if action is 'delegate_to_data_strategist'."
+    )
+    chart_tool_payload: Optional[SupervisorToChartToolPayload] = Field(
+        default=None,
+        description="Populate ONLY if action is 'delegate_to_chart_tool'. Must contain exact numbers extracted from established_facts."
     )
     validator_payload: Optional[SupervisorToValidatorPayload] = Field(
         default=None,

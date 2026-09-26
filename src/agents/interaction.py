@@ -118,17 +118,23 @@ def interaction_node(state: AgentState) -> AgentState:
     available_aliases = list(dataset_registry.keys())
     aliases_formatted = "\n".join(f"  - {a}" for a in available_aliases)
 
+    # ── Step 1.5: Fetch Recent Conversation History ───────────────────────────
+    from src.memory.sliding_window import fetch_recent_messages, format_for_prompt
+    session_id = state.get("session_id", "default_sess")
+    recent_msgs = fetch_recent_messages(session_id)
+    history_str = format_for_prompt(recent_msgs)
+
     # ── Step 2: Build the LLM with structured output ──────────────────────────
     llm = ChatGroq(
         model="openai/gpt-oss-20b",
         temperature=0.0,
-    ).with_structured_output(InteractionClassificationWithAlias)
+    ).with_structured_output(InteractionClassificationWithAlias, method="json_mode")
 
     messages = [
         SystemMessage(content=INTERACTION_SYSTEM_PROMPT.format(
             available_aliases=aliases_formatted,
         )),
-        HumanMessage(content=user_prompt),
+        HumanMessage(content=f"Conversation History:\n{history_str}\n\nUser's Latest Prompt: {user_prompt}"),
     ]
 
     result: InteractionClassificationWithAlias = llm.invoke(messages)

@@ -72,13 +72,14 @@ Detected Constraints: {constraints}
 
 ## Decision Rules (follow in order every turn):
 1. If `current_goal` on the whiteboard is null → `update_whiteboard` to set it first.
-2. If the user is asking for recommendations OR the goal is broad/unclear AND the User Context has NO relevant historical guidance → `delegate_to_data_strategist`.
-3. If the established_facts already contain Data Strategist recommendations AND no specific computation has been done yet → `delegate_to_formatter` to present those recommendations to the user.
-4. If the user's goal is a specific, concrete analytical question (e.g. "calculate revenue", "compare regions") AND facts are not yet established → `delegate_to_code_executor`.
-5. If established_facts contain real computed results → `delegate_to_formatter` to render the final answer.
-6. NEVER go directly to `delegate_to_formatter` with empty established_facts unless the request is for recommendations that you have already received from the Data Strategist.
-7. Be concise in your reasoning field (1-3 sentences).
-8. The JSON object must match this schema perfectly:
+2. If `current_blockers` is set (non-null) → you MUST immediately use `delegate_to_formatter` to surface the blocker to the user so they can clarify. You are FORBIDDEN from calling `update_whiteboard` when a blocker exists — that causes an infinite loop.
+3. If the user is asking for recommendations OR the goal is broad/unclear AND the User Context has NO relevant historical guidance → `delegate_to_data_strategist`.
+4. If the established_facts already contain Data Strategist recommendations AND no specific computation has been done yet → `delegate_to_formatter` to present those recommendations to the user.
+5. If the user's goal is a specific, concrete analytical question (e.g. "calculate revenue", "compare regions") AND facts are not yet established → `delegate_to_code_executor`.
+6. If established_facts contain real computed results → `delegate_to_formatter` to render the final answer.
+7. NEVER go directly to `delegate_to_formatter` with empty established_facts unless the request is for recommendations that you have already received from the Data Strategist.
+8. Be concise in your reasoning field (1-3 sentences).
+9. The JSON object must match this schema perfectly:
 {schema_instructions}
 
 ## STRICT SCHEMA ADHERENCE RULES (NEVER VIOLATE):

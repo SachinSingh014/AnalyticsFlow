@@ -170,51 +170,64 @@ def main():
             print("Resume Old Chat is currently Not Available.")
             continue
         elif choice == "1":
-            print("\nHello, how can I help you today?")
+            # ── Generate session_id ONCE for the full chat ──────────────────────
+            # A new trace_id is created per message for granular logging;
+            # session_id stays fixed so whiteboard & sliding window persist.
+            import uuid
+            session_id = f"sess_{uuid.uuid4().hex[:12]}"
+            print(f"\n[New chat session started: {session_id}]")
+            print("Type 'exit' or 'quit' at any time to return to the main menu.\n")
+            print("Hello, how can I help you today?")
 
-            user_input = input("You: ").strip()
-            if not user_input:
-                continue
+            # ── Inner multi-turn loop ────────────────────────────────────────────
+            while True:
+                user_input = input("You: ").strip()
 
-            # Start a fresh trace and set a graph-level root span
-            trace_id    = start_trace()
-            session_id  = f"sess_{trace_id[-12:]}"
-            root_span_id = f"span_root_{trace_id[-8:]}"
-            set_root_span(root_span_id)
+                if not user_input:
+                    continue
+                if user_input.lower() in ("exit", "quit", "back"):
+                    print("[Chat ended. Returning to main menu.]\n")
+                    break
 
-            print(f"\n[System: Routing request through Interaction Agent...]")
-            print(f"[Trace ID: {trace_id}]\n")
+                # Per-message trace — fresh ID each turn, same session
+                trace_id     = start_trace()
+                root_span_id = f"span_root_{trace_id[-8:]}"
+                set_root_span(root_span_id)
 
-            # Attempt to resume whiteboard from Redis; fall back to a blank slate
-            existing_whiteboard = load_whiteboard(session_id)
-            if existing_whiteboard:
-                print(f"[Memory: Resumed whiteboard from Redis — goal: '{existing_whiteboard.current_goal}']")
-            whiteboard = existing_whiteboard or WhiteboardState()
+                print(f"\n[System: Routing request through Interaction Agent...]")
+                print(f"[Trace ID: {trace_id}]\n")
 
-            # Initialise the graph state
-            initial_state: AgentState = {
-                "session_id":           session_id,
-                "user_original_prompt": user_input,
-                "action_type":          None,
-                "payload":              None,
-                "whiteboard":           whiteboard,
-                "final_response":       None,
-            }
+                # Reload whiteboard from Redis so previous turn state carries over
+                existing_whiteboard = load_whiteboard(session_id)
+                if existing_whiteboard and existing_whiteboard.current_goal:
+                    print(f"[Memory: Resumed whiteboard — goal: '{existing_whiteboard.current_goal}']")
+                whiteboard = existing_whiteboard or WhiteboardState()
 
-            try:
-                result_state = app.invoke(
-                    initial_state,
-                    config={"recursion_limit": 20}  # Safety cap on Supervisor loops
-                )
-                final_answer = result_state.get("final_response", "No response generated.")
-                print("Agent:", final_answer)
+                # Build graph state for this turn
+                turn_state: AgentState = {
+                    "session_id":           session_id,
+                    "user_original_prompt": user_input,
+                    "action_type":          None,
+                    "payload":              None,
+                    "whiteboard":           whiteboard,
+                    "final_response":       None,
+                }
 
-                # Persist the conversation turn to the sliding window
-                push_message(session_id, "user",      user_input)
-                push_message(session_id, "assistant", final_answer, agent="ResponseFormatter")
+                try:
+                    result_state = app.invoke(
+                        turn_state,
+                        config={"recursion_limit": 20}  # Safety cap on Supervisor loops
+                    )
+                    final_answer = result_state.get("final_response", "No response generated.")
+                    print("Agent:", final_answer)
 
-            except Exception as e:
-                print(f"An error occurred during graph execution: {e}")
+                    # Persist this turn to the sliding window
+                    push_message(session_id, "user",      user_input)
+                    push_message(session_id, "assistant", final_answer, agent="ResponseFormatter")
+
+                except Exception as e:
+                    print(f"An error occurred during graph execution: {e}")
+                    print("[You can continue the conversation or type 'exit' to go back.]")
 
         else:
             print("Invalid choice. Please select 1, 2, or 3.")

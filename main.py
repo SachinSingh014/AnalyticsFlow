@@ -12,6 +12,7 @@ from langgraph.graph import StateGraph, START, END
 # Import schemas and nodes
 from src.schemas.state_models import AgentState, WhiteboardState
 from src.agents.interaction import interaction_node
+from src.agents.context_hydrator import context_hydrator_node
 from src.agents.supervisor import supervisor_node
 from src.agents.data_strategist import data_strategist_node
 from src.agents.code_executor import code_executor_node
@@ -27,10 +28,10 @@ from src.core.connections import seed_dataset_registry
 # ---------------------------------------------------------
 
 def route_interaction(state: AgentState) -> str:
-    """Route after Interaction Agent: analytical goals go to Supervisor, rejections to Formatter."""
+    """Route after Interaction Agent: analytical goals go to Context Hydrator, rejections to Formatter."""
     action = state.get("action_type")
     if action == "execute_analytical_goal":
-        return "supervisor"
+        return "context_hydrator"
     elif action == "reject_out_of_domain":
         return "formatter"
     return "formatter"  # Fallback
@@ -81,26 +82,29 @@ def build_graph():
     workflow = StateGraph(AgentState)
 
     # Add all nodes
-    workflow.add_node("interaction",     interaction_node)
-    workflow.add_node("supervisor",      supervisor_node)
-    workflow.add_node("data_strategist", data_strategist_node)
-    workflow.add_node("code_executor",   code_executor_node)
-    workflow.add_node("validator",       validation_node)
-    workflow.add_node("formatter",       formatter_node)
+    workflow.add_node("interaction",       interaction_node)
+    workflow.add_node("context_hydrator",  context_hydrator_node)
+    workflow.add_node("supervisor",        supervisor_node)
+    workflow.add_node("data_strategist",   data_strategist_node)
+    workflow.add_node("code_executor",     code_executor_node)
+    workflow.add_node("validator",         validation_node)
+    workflow.add_node("formatter",         formatter_node)
 
     # Entry point
     workflow.add_edge(START, "interaction")
 
-    # Interaction → Supervisor or Formatter
+    # Interaction → Context Hydrator (analytical) or Formatter (rejected)
     workflow.add_conditional_edges(
         "interaction",
         route_interaction,
         {
-            "supervisor": "supervisor",
-            "formatter": "formatter",
+            "context_hydrator": "context_hydrator",
+            "formatter":        "formatter",
         }
     )
 
+    # Context Hydrator → Supervisor (always, it's a pass-through that enriches state)
+    workflow.add_edge("context_hydrator", "supervisor")
     # Supervisor → dynamic routing
     workflow.add_conditional_edges(
         "supervisor",

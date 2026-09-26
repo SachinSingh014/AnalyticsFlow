@@ -13,6 +13,37 @@ from src.core.connections import get_mongo_db
 logger = logging.getLogger(__name__)
 
 
+def get_inverted_column_index() -> dict[str, list[str]]:
+    """
+    Builds a reverse lookup dictionary mapping normalized column names to the
+    list of dataset filenames that contain them.
+
+    Reads all documents in the MongoDB `dataset_metadata` collection.
+
+    Returns:
+        e.g. {"sales rep": ["q3_sales_data.xlsx"], "revenue": ["q3_sales_data.xlsx", "q4_sales_data.xlsx"]}
+    """
+    index: dict[str, list[str]] = {}
+    try:
+        db  = get_mongo_db()
+        col = db["dataset_metadata"]
+        for doc in col.find({}, {"_id": 0, "filename": 1, "structural_metadata": 1}):
+            dataset_file = doc.get("filename")
+            if not dataset_file:
+                continue
+            columns = doc.get("structural_metadata", {}).get("columns", [])
+            for col_name in columns:
+                # Normalized form: lowercase, underscores → spaces
+                col_normalized = col_name.lower().replace("_", " ")
+                index.setdefault(col_normalized, []).append(dataset_file)
+                # Also index the exact (raw) column name if different
+                if col_name != col_normalized:
+                    index.setdefault(col_name, []).append(dataset_file)
+    except Exception as e:
+        logger.warning(f"[MetadataLoader] Could not build inverted column index: {e}")
+    return index
+
+
 def load_dataset_metadata(filename: str) -> Optional[dict]:
     """
     Fetches the metadata document for a given dataset filename from MongoDB.

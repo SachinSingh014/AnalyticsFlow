@@ -13,6 +13,11 @@ class InteractionToSupervisorPayload(BaseModel):
         default_factory=list,
         description="Exact resolved filenames (e.g. 'ai_hackathon_metrics.csv') mapped from the user's fuzzy mention. Populated by the Interaction Agent via the dataset registry."
     )
+    extracted_concepts: List[str] = Field(
+        default_factory=list,
+        description="A list of nouns, dataset aliases, or column names mentioned by the user (e.g., ['sales rep', 'revenue', 'hackathon data']). Used by the Context Hydrator for semantic resolution."
+    )
+
 
 class InteractionToFormatterPayload(BaseModel):
     user_original_prompt: str = Field(description="The user's original message.")

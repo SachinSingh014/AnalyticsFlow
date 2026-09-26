@@ -6,14 +6,13 @@ The Interaction Agent — the front-door of the system.
 Responsibilities:
   1. Classify the user's intent as analytical or out-of-domain.
   2. Extract the analytical goal and detected constraints.
-  3. Resolve any fuzzy dataset mentions (e.g. "hackathon data") into exact
-     filenames (e.g. "ai_hackathon_metrics.csv") via the MongoDB Dataset Registry.
-  4. Pass a fully resolved InteractionToSupervisorPayload to the Supervisor
-     so no downstream agent ever needs to guess a filename.
+  3. Extract a list of raw concepts (column names, dataset names, domain terms)
+     mentioned by the user for the Context Hydrator to resolve.
 
-The Interaction Agent is the ONLY agent allowed to touch the Dataset Registry.
-All downstream agents (Supervisor, Code Executor, Data Strategist) receive
-exact, verified filenames and never perform their own alias resolution.
+The Interaction Agent no longer attempts to resolve dataset filenames itself.
+That responsibility has been moved entirely to the Context Hydrator Node,
+which uses deterministic lookups (MongoDB registry + inverted column index)
+to convert fuzzy concepts into exact filenames.
 """
 
 import json
@@ -32,11 +31,14 @@ from src.core.connections import get_dataset_registry, seed_dataset_registry
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Extended classification schema with alias extraction
+# LLM Output Schema
 # ─────────────────────────────────────────────────────────────────────────────
 
-class InteractionClassificationWithAlias(BaseModel):
-    """Extended classification that also extracts a dataset alias from the user's prompt."""
+class InteractionClassificationWithConcepts(BaseModel):
+    """
+    The Interaction Agent's structured output.
+    Extracts concepts (not filenames) — the Context Hydrator resolves these later.
+    """
     action_type: Literal["execute_analytical_goal", "reject_out_of_domain"] = Field(
         description="Must be 'execute_analytical_goal' for data analysis tasks, or 'reject_out_of_domain' for unrelated questions."
     )
@@ -48,9 +50,13 @@ class InteractionClassificationWithAlias(BaseModel):
         default_factory=list,
         description="Any filters, formatting rules, or constraints detected in the prompt."
     )
-    extracted_dataset_alias: str = Field(
-        default="",
-        description="The dataset alias from the known list that the user is referring to. Leave empty if no dataset is mentioned."
+    extracted_concepts: list[str] = Field(
+        default_factory=list,
+        description=(
+            "A list of raw nouns, domain terms, column names, or dataset names the user mentioned. "
+            "Examples: ['sales rep', 'revenue', 'hackathon data', 'accuracy', 'q3 sales']. "
+            "Do NOT attempt to resolve these to filenames — just extract what was said."
+        )
     )
     rejection_category: str = Field(
         default="",
@@ -83,13 +89,12 @@ extract the 5th option as the new analytical goal.
 
 {history_block}
 
-## Dataset Alias Rules
-The following datasets are available in this system. Their exact aliases are:
-{available_aliases}
-
-If the user mentions any data in their request OR the conversation history references a dataset,
-extract that alias EXACTLY as it appears in the list above into the `extracted_dataset_alias` field.
-If no dataset is mentioned anywhere, leave `extracted_dataset_alias` as an empty string.
+## Concept Extraction Rules
+Extract ALL nouns, domain terms, dataset names, and column names the user mentions into `extracted_concepts`.
+- Extract the exact words the user used, lowercased (e.g., "sales rep", "revenue", "accuracy column", "hackathon data").
+- Also extract any concepts from the conversation history that are relevant to the current request.
+- Do NOT try to map them to file names — another system will handle that.
+- If a follow-up references "option 2" or "the second analysis", resolve it from the history and extract the underlying concept names.
 
 ## STRICT Output Rules
 You MUST output a valid JSON object. No markdown, no explanation — ONLY raw JSON.
@@ -98,7 +103,7 @@ The JSON object MUST use these EXACT field names:
 {schema_instructions}
 
 Example of valid output:
-{{"action_type": "execute_analytical_goal", "extracted_goal": "average accuracy per model type", "detected_constraints": [], "extracted_dataset_alias": "hackathon data", "rejection_category": "", "rejection_reason": "", "suggested_redirect": ""}}
+{{"action_type": "execute_analytical_goal", "extracted_goal": "compare average revenue per sales rep", "detected_constraints": [], "extracted_concepts": ["sales rep", "revenue"], "rejection_category": "", "rejection_reason": "", "suggested_redirect": ""}}
 """
 
 
@@ -112,24 +117,21 @@ def interaction_node(state: AgentState) -> AgentState:
     LangGraph node for the Interaction Agent.
 
     Flow:
-      1. Fetch dataset registry from MongoDB (with DEFAULT_REGISTRY fallback).
-      2. Seed the registry if this is the first startup.
-      3. Fetch recent conversation history from sliding window.
-      4. Inject alias list + schema + history into the LLM's system prompt.
-      5. LLM outputs raw JSON which we manually parse (more robust than json_mode).
-      6. Python resolves alias → exact filename via registry lookup.
-      7. Return fully resolved payload to the graph.
+      1. Seed the dataset registry (first-run only).
+      2. Fetch recent conversation history from sliding window.
+      3. Build the system prompt with schema + history injected.
+      4. Call LLM and get raw JSON.
+      5. Manually parse JSON into InteractionClassificationWithConcepts.
+      6. Build and return InteractionToSupervisorPayload with extracted_concepts
+         (the Context Hydrator will resolve these to filenames in the next step).
     """
     from src.memory.sliding_window import fetch_recent_messages, format_for_prompt
 
     user_prompt = state["user_original_prompt"]
     session_id  = state.get("session_id", "default_sess")
 
-    # ── Step 1: Fetch & seed registry ────────────────────────────────────────
+    # ── Step 1: Seed registry ─────────────────────────────────────────────────
     seed_dataset_registry()
-    dataset_registry: dict = get_dataset_registry()
-    available_aliases = list(dataset_registry.keys())
-    aliases_formatted = "\n".join(f"  - {a}" for a in available_aliases)
 
     # ── Step 2: Fetch recent conversation history ─────────────────────────────
     recent_msgs = fetch_recent_messages(session_id)
@@ -141,11 +143,9 @@ def interaction_node(state: AgentState) -> AgentState:
     )
 
     # ── Step 3: Build schema string for prompt injection ──────────────────────
-    schema_str = json.dumps(InteractionClassificationWithAlias.model_json_schema(), indent=2)
+    schema_str = json.dumps(InteractionClassificationWithConcepts.model_json_schema(), indent=2)
 
-    # ── Step 4: Call LLM with raw JSON output (NOT with_structured_output) ────
-    # Using raw ChatGroq instead of with_structured_output avoids all the
-    # json_mode / function-calling compatibility issues with open-source models.
+    # ── Step 4: Call LLM with raw JSON output ────────────────────────────────
     llm = ChatGroq(
         model="openai/gpt-oss-20b",
         temperature=0.0,
@@ -153,7 +153,6 @@ def interaction_node(state: AgentState) -> AgentState:
 
     messages = [
         SystemMessage(content=INTERACTION_SYSTEM_PROMPT.format(
-            available_aliases=aliases_formatted,
             schema_instructions=schema_str,
             history_block=history_block,
         )),
@@ -164,38 +163,32 @@ def interaction_node(state: AgentState) -> AgentState:
     raw_text = raw_response.content.strip()
 
     # ── Step 5: Parse JSON manually — resilient fallback on failure ───────────
-    result: InteractionClassificationWithAlias | None = None
+    result: InteractionClassificationWithConcepts
     try:
-        # Strip any accidental markdown fences the model might wrap around output
         if raw_text.startswith("```"):
             raw_text = raw_text.split("```")[1]
             if raw_text.startswith("json"):
                 raw_text = raw_text[4:]
         parsed = json.loads(raw_text)
-        result  = InteractionClassificationWithAlias(**parsed)
+        result = InteractionClassificationWithConcepts(**parsed)
     except Exception:
         # Graceful fallback: treat as analytical goal with the raw prompt
-        result = InteractionClassificationWithAlias(
+        result = InteractionClassificationWithConcepts(
             action_type="execute_analytical_goal",
             extracted_goal=user_prompt,
             detected_constraints=[],
-            extracted_dataset_alias="",
+            extracted_concepts=[],
         )
 
-    # ── Step 6: Resolve alias → exact filename ────────────────────────────────
-    resolved_filenames: list[str] = []
-    alias = (result.extracted_dataset_alias or "").strip().lower()
-    if alias and alias in dataset_registry:
-        resolved_filenames = [dataset_registry[alias]]
-
-    # ── Step 7: Build the correct return payload ──────────────────────────────
+    # ── Step 6: Build the correct return payload ──────────────────────────────
     if result.action_type == "execute_analytical_goal":
         from src.schemas.envelopes import InteractionToSupervisorPayload
         payload = InteractionToSupervisorPayload(
             user_original_prompt = user_prompt,
             extracted_goal       = result.extracted_goal or user_prompt,
             detected_constraints = result.detected_constraints,
-            dataset_references   = resolved_filenames,
+            dataset_references   = [],            # Context Hydrator fills this
+            extracted_concepts   = result.extracted_concepts,
         )
         return {
             "action_type": "execute_analytical_goal",

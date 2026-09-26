@@ -49,6 +49,9 @@ If the user does not mention any specific dataset, leave `extracted_dataset_alia
 ## Output Rules
 You must output a strict JSON classification based on the provided schema.
 Never invent dataset names. Only use the aliases provided.
+
+The JSON object must match this schema perfectly:
+{schema_instructions}
 """
 
 
@@ -130,9 +133,12 @@ def interaction_node(state: AgentState) -> AgentState:
         temperature=0.0,
     ).with_structured_output(InteractionClassificationWithAlias, method="json_mode")
 
+    schema_str = json.dumps(InteractionClassificationWithAlias.model_json_schema(), indent=2)
+
     messages = [
         SystemMessage(content=INTERACTION_SYSTEM_PROMPT.format(
             available_aliases=aliases_formatted,
+            schema_instructions=schema_str,
         )),
         HumanMessage(content=f"Conversation History:\n{history_str}\n\nUser's Latest Prompt: {user_prompt}"),
     ]

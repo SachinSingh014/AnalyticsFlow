@@ -263,7 +263,7 @@ def data_strategist_node(state: AgentState) -> AgentState:
     format_llm = ChatGroq(
         model="openai/gpt-oss-20b",
         temperature=0.0,
-    ).with_structured_output(DataStrategistToSupervisorPayload)
+    ).with_structured_output(DataStrategistToSupervisorPayload, method="json_mode")
 
     # Append a human instruction asking the LLM to now produce the structured output.
     # Keep the full research conversation history as context.

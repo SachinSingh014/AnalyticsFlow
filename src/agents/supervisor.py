@@ -182,7 +182,7 @@ def supervisor_node(state: AgentState) -> AgentState:
     llm = ChatGroq(
         model="openai/gpt-oss-120b",
         temperature=0.0,
-    ).with_structured_output(SupervisorDecision)
+    ).with_structured_output(SupervisorDecision, method="json_mode")
 
     # Inject the JSON schema into the system prompt so the model knows the
     # exact field names and types it must fill (belt-and-suspenders approach).

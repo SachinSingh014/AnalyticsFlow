@@ -18,7 +18,6 @@ The Supervisor does NOT:
 
 import json
 from langchain_groq import ChatGroq
-from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.messages import SystemMessage, HumanMessage
 from src.schemas.state_models import AgentState, WhiteboardState
 from src.schemas.envelopes import (
@@ -29,6 +28,7 @@ from src.schemas.envelopes import (
 from src.core.middleware import capture_event
 from src.memory.global_store import fetch_global_memory, format_for_prompt as format_memory
 from src.memory.checkpointer import save_whiteboard
+from src.core.metadata_loader import load_dataset_metadata, format_metadata_for_prompt
 
 # ---------------------------------------------------------
 # System Prompt
@@ -52,6 +52,9 @@ You receive a structured analytical goal and must decide the SINGLE BEST next ac
 
 ## The JSON Whiteboard (Your State — Read/Write):
 {whiteboard}
+
+## Active Dataset Schemas (READ THIS CAREFULLY — GROUND TRUTH):
+{schema_context}
 
 ## Analytical Goal Received:
 Goal: {goal}
@@ -77,6 +80,18 @@ Detected Constraints: {constraints}
 7. Be concise in your reasoning field (1-3 sentences).
 8. The JSON object must match this schema perfectly:
 {schema_instructions}
+
+## STRICT SCHEMA ADHERENCE RULES (NEVER VIOLATE):
+You have direct visibility into [Active Dataset Schemas] above. These are the ONLY column names that exist.
+When building a `delegate_to_code_executor` payload:
+  1. Inspect the exact column names listed in [Active Dataset Schemas].
+  2. Map colloquial user terms to the exact schema field.
+     Example: if the user says 'accuracy' but the schema lists 'accuracy_score', you MUST use 'accuracy_score'.
+  3. NEVER invent, truncate, shorten, or abbreviate column names. Only use names visible in the schema.
+  4. If a requested metric is not present in any active dataset schema, do NOT delegate code execution.
+     Instead, set `current_blockers` with a clear explanation and route to formatter.
+  5. `required_columns` in `SupervisorToCodeExecutorPayload` must ONLY contain column names
+     that appear verbatim in [Active Dataset Schemas].
 """
 
 # ---------------------------------------------------------
@@ -133,6 +148,28 @@ def supervisor_node(state: AgentState) -> AgentState:
 
     established_facts = whiteboard.established_facts or []
 
+    # --- Hydrate Dataset Metadata from MongoDB (with in-whiteboard cache) ---
+    # For every active dataset not yet cached, fetch its metadata from MongoDB.
+    # This gives the Supervisor LLM the exact column names before it writes any payload.
+    metadata_cache: dict = dict(whiteboard.active_dataset_metadata or {})
+    schema_blocks = []
+    for filename in whiteboard.active_datasets:
+        if filename not in metadata_cache:
+            meta = load_dataset_metadata(filename)
+            if meta:
+                metadata_cache[filename] = meta
+        if filename in metadata_cache:
+            schema_blocks.append(format_metadata_for_prompt(filename, metadata_cache[filename]))
+
+    # Persist the freshly loaded metadata back into the whiteboard cache
+    whiteboard = WhiteboardState(**{**whiteboard.model_dump(), "active_dataset_metadata": metadata_cache})
+
+    schema_context = (
+        "\n\n".join(schema_blocks)
+        if schema_blocks
+        else "No dataset schemas loaded yet. Datasets will be available after the Interaction Agent resolves them."
+    )
+
     # --- Fetch Global Memory (MongoDB) ---
     # Hardcoded to the demo user for V1; will be replaced by session-based user_id later
     raw_memory   = fetch_global_memory("user_sachin_7749")
@@ -152,13 +189,14 @@ def supervisor_node(state: AgentState) -> AgentState:
 
     messages = [
         SystemMessage(content=SUPERVISOR_SYSTEM_PROMPT.format(
-            whiteboard        = _whiteboard_to_str(whiteboard),
-            goal              = goal,
-            original_prompt   = original_prompt,
-            constraints       = constraints,
-            established_facts = json.dumps(established_facts),
-            status            = whiteboard.status,
-            user_context      = user_context,
+            whiteboard          = _whiteboard_to_str(whiteboard),
+            schema_context      = schema_context,
+            goal                = goal,
+            original_prompt     = original_prompt,
+            constraints         = constraints,
+            established_facts   = json.dumps(established_facts),
+            status              = whiteboard.status,
+            user_context        = user_context,
             schema_instructions = schema_str,
         )),
         HumanMessage(content="Make your decision now."),

@@ -37,6 +37,13 @@ class WhiteboardState(BaseModel):
         description="Current phase of the orchestration loop.",
         # Enum: planning | executing_code | searching_text | synthesizing | complete
     )
+    active_dataset_metadata: Dict[str, Any] = Field(
+        default_factory=dict,
+        description=(
+            "Cache of loaded metadata objects keyed by filename. "
+            "Populated by the Supervisor on first encounter. Prevents repeated DB reads."
+        )
+    )
 
 
 # ---------------------------------------------------------

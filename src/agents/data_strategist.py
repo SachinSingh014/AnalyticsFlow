@@ -36,7 +36,7 @@ import os
 import logging
 from langchain_groq import ChatGroq
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage, ToolMessage
-from src.tools.retrieval.web_search import web_search_tool, get_web_search_tools
+from src.tools.retrieval.web_search import duckduckgo_search, get_web_search_tools
 from src.schemas.state_models import AgentState, WhiteboardState
 from src.schemas.envelopes import (
     SupervisorToDataStrategistPayload,
@@ -52,7 +52,7 @@ logger = logging.getLogger(__name__)
 # Web Search Tools (imported from central src/tools/retrieval/web_search.py)
 # ─────────────────────────────────────────────────────────────────────────────
 
-_search_tool = web_search_tool
+_search_tool = duckduckgo_search
 _tools = get_web_search_tools()
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -88,6 +88,7 @@ Every accepted memory must fit ONE of these four categories:
 - Normalise the phrasing but preserve the user's exact intent.
 - Good: "Always use high-contrast bar charts. Dislikes pie charts."
 - Bad:  "The user said they like bar charts in the chat today."
+- CRITICAL OVERWRITE RULE: Because writing to the same `memory_key` overwrites the old value, you MUST read the `{current_memory}` provided below. If you are updating an existing key (e.g., changing chart preference), but the old value also contains completely unrelated rules (e.g., report detail level), you MUST carry over those unrelated rules into your new `memory_value` so they are not lost!
 
 ## ACCEPT conditions (ALL must be true):
   1. The preference is PERSISTENT (will still apply in future sessions).

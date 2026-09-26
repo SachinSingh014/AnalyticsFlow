@@ -98,8 +98,44 @@ def context_hydrator_node(state: AgentState) -> AgentState:
             print(f"[ContextHydrator] Ambiguous concept '{concept}' → {matching_datasets}")
 
         else:
-            # No match found — this concept is unresolvable (e.g., a verb or stop word)
-            print(f"[ContextHydrator] '{concept}' matched nothing — skipping.")
+            # ── Priority 2b: Fuzzy / partial substring + token-overlap match ──
+            # Handles cases like: "accuracy" → "accuracy score" → ai_hackathon_metrics.csv
+            # Or: "model accuracy" (tokens: {"model","accuracy"}) overlaps "accuracy score"
+            fuzzy_matches: dict[str, set] = {}  # filename → set of matched col_keys
+
+            for col_key, datasets in inverted_index.items():
+                concept_tokens = set(concept_lower.split())
+                col_tokens     = set(col_key.split())
+                token_overlap  = concept_tokens & col_tokens  # shared words
+
+                is_match = (
+                    concept_lower in col_key or
+                    col_key in concept_lower or
+                    len(token_overlap) > 0
+                )
+
+                if is_match:
+                    for ds in datasets:
+                        fuzzy_matches.setdefault(ds, set()).add(col_key)
+
+            if len(fuzzy_matches) == 1:
+                filename = list(fuzzy_matches.keys())[0]
+                matched_cols = list(list(fuzzy_matches.values())[0])
+                resolved_datasets.add(filename)
+                print(f"[ContextHydrator] '{concept}' → '{filename}' (fuzzy match via columns: {matched_cols})")
+
+            elif len(fuzzy_matches) > 1:
+                dataset_list = ", ".join(fuzzy_matches.keys())
+                blocker_msg = (
+                    f"The term '{concept}' partially matches columns in multiple datasets: {dataset_list}. "
+                    f"Please ask the user to clarify which dataset they are referring to."
+                )
+                blockers.append(blocker_msg)
+                print(f"[ContextHydrator] Fuzzy ambiguous '{concept}' → {list(fuzzy_matches.keys())}")
+
+            else:
+                # Truly unresolvable concept (e.g. a verb, stop word, or pure noise)
+                print(f"[ContextHydrator] '{concept}' matched nothing — skipping.")
 
     # ── Update the whiteboard ─────────────────────────────────────────────────
     wb_dict = whiteboard.model_dump()

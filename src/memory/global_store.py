@@ -1,25 +1,23 @@
 """
 src/memory/global_store.py
 
-Manages the user-level Global Memory (Layer 3) stored in MongoDB.
+Global Memory (Layer 3) — MongoDB I/O for the Memory Manager.
 
-READ  — any agent may call fetch_global_memory().
-WRITE — ONLY the Memory Manager Agent may call save_global_memory()
-        or delete_global_memory(). All other agents are forbidden from
-        writing to this collection directly.
+READ path  : fetch_global_memory()  — called by Context Hydrator / Supervisor.
+WRITE path : save_global_memory()   — called EXCLUSIVELY by the Memory Manager Agent.
 
-Schema (one document per memory entry):
-    {
-        "user_id":      str,   # unique user identifier
-        "category":     str,   # "demographic" | "formatting_preference" |
-                               # "analytical_constraint" | "domain_knowledge"
-        "memory_key":   str,   # unique key within category (enables upsert)
-        "memory_value": str,   # the actual rule / fact
-        "last_updated": str    # ISO-8601 timestamp (UTC)
-    }
+Schema enforced on every write:
+  {
+    "user_id"      : str,             # user identifier
+    "category"     : str,             # one of VALID_CATEGORIES
+    "memory_key"   : str,             # short unique key (e.g. "chart_style")
+    "memory_value" : str,             # the stored rule / fact
+    "last_updated" : str (ISO-8601)   # auto-set on every upsert
+  }
 
-The memory_key uniqueness constraint prevents database bloat:
-  - Old rule under the same key is OVERWRITTEN, never stacked.
+The memory_key acts as a natural primary-key so that updating an existing
+preference OVERWRITES the old value instead of creating a duplicate row.
+This prevents Global Memory from becoming a bloated conflict log.
 """
 
 from __future__ import annotations
@@ -27,6 +25,16 @@ from datetime import datetime, timezone
 from pymongo import UpdateOne
 from src.core.connections import get_mongo_db
 from src.core.middleware import capture_event
+
+# ------------------------------------------------------------------
+# Valid categories — enforced by the Memory Manager before writing
+# ------------------------------------------------------------------
+VALID_CATEGORIES = frozenset({
+    "demographic",
+    "formatting_preference",
+    "analytical_constraint",
+    "domain_knowledge",
+})
 
 
 @capture_event(agent_name="GlobalStore", action_type="MEMORY_READ")
@@ -95,18 +103,6 @@ def format_for_prompt(memory: dict) -> str:
     return "\n".join(lines).strip()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# WRITE FUNCTIONS — called ONLY by the Memory Manager Agent
-# ─────────────────────────────────────────────────────────────────────────────
-
-VALID_CATEGORIES = {
-    "demographic",
-    "formatting_preference",
-    "analytical_constraint",
-    "domain_knowledge",
-}
-
-
 @capture_event(agent_name="GlobalStore", action_type="MEMORY_WRITE")
 def save_global_memory(
     user_id: str,
@@ -115,105 +111,78 @@ def save_global_memory(
     memory_value: str,
 ) -> dict:
     """
-    Upsert a single Global Memory entry for a user.
+    Upsert a single global memory record into MongoDB.
 
-    Uses MongoDB UpdateOne with upsert=True, keyed on
-    (user_id, category, memory_key). This guarantees:
-      - If the key already exists  → value is OVERWRITTEN (no bloat).
-      - If the key does not exist  → a new document is created.
+    Called EXCLUSIVELY by the Memory Manager Agent.
+    No other agent may write to this collection directly.
+
+    Uses UpdateOne with upsert=True keyed on (user_id, category, memory_key).
+    This means:
+      - If the key already exists  -> the value is OVERWRITTEN (no duplicate)
+      - If the key does not exist  -> a new document is CREATED
 
     Args:
-        user_id:      The user identifier.
-        category:     Must be one of VALID_CATEGORIES.
-        memory_key:   Unique key within this category (e.g. "chart_style").
-        memory_value: The rule/fact to persist.
+        user_id      : Identifier for the user.
+        category     : Must be one of VALID_CATEGORIES.
+        memory_key   : Short, descriptive unique key (e.g. 'chart_style').
+        memory_value : The stored rule or fact (plain string or JSON string).
 
     Returns:
-        {"status": "upserted"|"updated"|"error", "memory_key": ..., "error": ...}
+        {"status": "saved"|"rejected", "reason": str}
     """
+    # ── Category guard ────────────────────────────────────────────────────────
     if category not in VALID_CATEGORIES:
-        msg = (
-            f"[GlobalStore] Invalid category '{category}'. "
-            f"Must be one of {sorted(VALID_CATEGORIES)}."
+        reason = (
+            f"Invalid category '{category}'. "
+            f"Must be one of: {sorted(VALID_CATEGORIES)}"
         )
-        print(msg)
-        return {"status": "error", "memory_key": memory_key, "error": msg}
+        print(f"[GlobalStore] WRITE REJECTED — {reason}")
+        return {"status": "rejected", "reason": reason}
+
+    # ── Key guard ─────────────────────────────────────────────────────────────
+    if not memory_key or not memory_key.strip():
+        reason = "memory_key cannot be empty."
+        print(f"[GlobalStore] WRITE REJECTED — {reason}")
+        return {"status": "rejected", "reason": reason}
+
+    now_iso = datetime.now(timezone.utc).isoformat()
 
     try:
         db  = get_mongo_db()
         col = db["global_memory"]
 
-        now = datetime.now(timezone.utc).isoformat()
-
-        result = col.update_one(
-            filter={
-                "user_id":    user_id,
-                "category":   category,
-                "memory_key": memory_key,
-            },
-            update={
-                "$set": {
-                    "memory_value": memory_value,
-                    "last_updated": now,
-                },
-                # Only set these fields on INSERT (first time this key is seen)
-                "$setOnInsert": {
-                    "user_id":    user_id,
-                    "category":   category,
-                    "memory_key": memory_key,
-                },
-            },
-            upsert=True,
-        )
-
-        action = "upserted" if result.upserted_id else "updated"
-        print(
-            f"[GlobalStore] Memory {action}: "
-            f"user={user_id} | category={category} | key={memory_key}"
-        )
-        return {"status": action, "memory_key": memory_key, "error": None}
-
-    except Exception as e:
-        error_msg = f"[GlobalStore] Failed to save memory: {e}"
-        print(error_msg)
-        return {"status": "error", "memory_key": memory_key, "error": error_msg}
-
-
-@capture_event(agent_name="GlobalStore", action_type="MEMORY_DELETE")
-def delete_global_memory(user_id: str, category: str, memory_key: str) -> dict:
-    """
-    Remove a specific Global Memory entry (used when a rule is superseded
-    and cannot simply be overwritten with a new value).
-
-    Args:
-        user_id:    The user identifier.
-        category:   Category the entry belongs to.
-        memory_key: The exact key to delete.
-
-    Returns:
-        {"status": "deleted"|"not_found"|"error", "memory_key": ..., "error": ...}
-    """
-    try:
-        db  = get_mongo_db()
-        col = db["global_memory"]
-
-        result = col.delete_one({
+        # Filter = natural primary key (user + category + key)
+        filter_doc = {
             "user_id":    user_id,
             "category":   category,
-            "memory_key": memory_key,
-        })
+            "memory_key": memory_key.strip(),
+        }
 
-        if result.deleted_count > 0:
-            print(
-                f"[GlobalStore] Memory deleted: "
-                f"user={user_id} | category={category} | key={memory_key}"
-            )
-            return {"status": "deleted", "memory_key": memory_key, "error": None}
-        else:
-            print(f"[GlobalStore] Memory key '{memory_key}' not found — nothing deleted.")
-            return {"status": "not_found", "memory_key": memory_key, "error": None}
+        # Update = set all fields, always refreshing last_updated
+        update_doc = {
+            "$set": {
+                "user_id":      user_id,
+                "category":     category,
+                "memory_key":   memory_key.strip(),
+                "memory_value": memory_value,
+                "last_updated": now_iso,
+            }
+        }
+
+        result = col.update_one(filter_doc, update_doc, upsert=True)
+
+        action = "created" if result.upserted_id else "updated"
+        print(
+            f"[GlobalStore] Memory {action} — "
+            f"category={category}, key={memory_key}, "
+            f"value='{memory_value[:60]}...'"
+            if len(memory_value) > 60
+            else f"[GlobalStore] Memory {action} — "
+                 f"category={category}, key={memory_key}, value='{memory_value}'"
+        )
+        return {"status": "saved", "action": action, "reason": None}
 
     except Exception as e:
-        error_msg = f"[GlobalStore] Failed to delete memory: {e}"
-        print(error_msg)
-        return {"status": "error", "memory_key": memory_key, "error": error_msg}
+        err = f"MongoDB write failed: {e}"
+        print(f"[GlobalStore] WRITE ERROR — {err}")
+        return {"status": "rejected", "reason": err}

@@ -128,14 +128,14 @@ def build_graph():
         }
     )
 
-    # Memory Manager -> back to Supervisor
+    # Memory Manager -> back to Supervisor (then continues with analysis task)
     workflow.add_conditional_edges(
         "memory_manager",
         route_child_agent,
         {"supervisor": "supervisor"}
     )
 
-    # Data Strategist → back to Supervisor
+    # Data Strategist -> back to Supervisor
     workflow.add_conditional_edges(
         "data_strategist",
         route_child_agent,

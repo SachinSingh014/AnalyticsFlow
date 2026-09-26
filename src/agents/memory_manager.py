@@ -4,31 +4,8 @@ src/agents/memory_manager.py
 
 Memory Manager Agent (Agent 4) - LangGraph Node
 
-The SOLE WRITER of the Global Memory (Layer 3) database.
-
-Responsibilities:
-  - Receive memory candidates from the Supervisor
-  - Use an LLM (with structured output) to evaluate, classify, and structure them
-  - Enforce the strict 4-category schema from global_memory.md
-  - Upsert accepted records to MongoDB via save_global_memory() (key-based overwrite)
-  - Reject one-time instructions, conversational filler, or duplicates
-  - Return result to Supervisor and continue the orchestration loop
-
-This agent does NOT:
-  - Perform any data analysis
-  - Manage Chat Memory or Analytical State
-  - Read or write any agent's whiteboard directly
-  - Orchestrate other agents
-
-Schema enforced (from global_memory.md):
-    {
-        "user_id":      str,
-        "category":     "demographic" | "formatting_preference" |
-                        "analytical_constraint" | "domain_knowledge"
-        "memory_key":   str   # unique key — enables OVERWRITE of old rule
-        "memory_value": str   # the stored rule/fact
-        "last_updated": str   # ISO timestamp
-    }
+The SOLE WRITER of Global Memory. Acts as a gatekeeper that decides what
+information is valuable enough to persist across chat sessions.
 
 Architecture:
     SUPERVISOR
@@ -38,16 +15,23 @@ Architecture:
         |
         v
     Memory Manager LLM
-    (Structured output: MemoryRecord with decision/category/key/value)
+    (Structured output: MemoryRecord)
         |
-      accept?
-      /      \\
-    YES       NO
-     |         |
-    save_global_memory()   (drop candidate)
-    MongoDB upsert
-     |
-    MemoryManagerToSupervisorPayload -> Supervisor (loop continues)
+        +-- decision == "reject" --> log and return to Supervisor
+        |
+        +-- decision == "accept"
+                |
+                v
+            save_global_memory()   <- MongoDB upsert (category + memory_key)
+                |
+                v
+            MemoryManagerToSupervisorPayload -> Supervisor
+
+Enforcement rules:
+  - Valid categories: demographic, formatting_preference, analytical_constraint, domain_knowledge
+  - memory_key is the natural primary key -> writing the same key OVERWRITES the old value
+  - No other agent may write to global_memory directly
+  - Conservative gatekeeper: when in doubt, REJECT (10 quality memories > 10,000 noise)
 """
 
 import os
@@ -60,7 +44,7 @@ from src.schemas.envelopes import (
     MemoryRecord,
     MemoryManagerToSupervisorPayload,
 )
-from src.memory.global_store import save_global_memory, fetch_global_memory, format_for_prompt
+from src.memory.global_store import save_global_memory, fetch_global_memory, format_for_prompt, VALID_CATEGORIES
 from src.core.middleware import capture_event
 
 
@@ -70,46 +54,58 @@ from src.core.middleware import capture_event
 
 MEMORY_MANAGER_SYSTEM_PROMPT = """You are the Memory Manager Agent in a Data Analysis Multi-Agent System.
 
-Your ONLY job is to act as the strict gatekeeper of the user's Global Memory database.
-You receive a "memory candidate" — an instruction or preference the user expressed.
-You evaluate it, and decide whether it deserves to be permanently stored.
+You are the SOLE GATEKEEPER of Global Memory. You alone decide what gets
+permanently remembered about the user. You are a CONSERVATIVE guardian — it
+is far better to reject a bad candidate than to pollute memory with noise.
 
-## STRICT EVALUATION RULES:
+## Your Responsibility:
+You receive a `candidate_instruction` — a raw user statement that MIGHT be
+worth remembering across future sessions. You must:
+  1. Evaluate whether it deserves to be permanently stored.
+  2. If yes: classify it into the correct category, assign a `memory_key`, and write a clean `memory_value`.
+  3. If no: reject it with a clear reason.
 
-### Accept a candidate ONLY if ALL of the following are true:
-1. It is a PERSISTENT, long-term user preference or constraint.
-   Signals: "From now on...", "I always want...", "Never...", "Remember that...", "I prefer..."
-2. It is about the USER (their identity, preferences, working style, domain).
-3. It will be useful across MULTIPLE future conversations — not just this one.
-4. It is not already captured in the existing memories shown below (check before creating a duplicate).
+## Memory Schema (MUST follow exactly):
+Every accepted memory must fit ONE of these four categories:
 
-### Reject a candidate if ANY of the following is true:
-- It is a one-time instruction ("show me this in a table" for the current result).
-- It is an analytical request or question ("what is the revenue?").
-- It is vague or contains no actionable preference.
-- It is already captured in current global memories (avoid duplicate storage).
+  - "demographic"           : User identity (name, role, organisation, location).
+  - "formatting_preference" : How the user wants output displayed (chart style,
+                              table vs bullet, language, report format).
+  - "analytical_constraint" : Rules about HOW analysis must be performed
+                              (e.g. "always use Pandas first", "never round numbers").
+  - "domain_knowledge"      : User's technical domain, tools, industry, or expertise
+                              (e.g. "Specialises in AI/ML and PyTorch").
 
-## CATEGORY RULES (you must pick exactly one):
-- **demographic**: User identity info (name, role, company, timezone, language preference).
-- **formatting_preference**: How output should be presented (chart types, tables, report style, verbosity, language tone).
-- **analytical_constraint**: Rules governing HOW analysis is executed (preferred tools, forbidden methods, code style).
-- **domain_knowledge**: Industry expertise, data context, technical stack, recurring domain-specific facts.
+## memory_key Rules (CRITICAL):
+- Must be short snake_case (e.g. "chart_style", "user_name", "code_execution_rules").
+- It is the NATURAL PRIMARY KEY. If you use the same key again, the old value is OVERWRITTEN.
+- Choose the key carefully so that future updates of the SAME preference reuse it.
+- Examples: chart_style, preferred_output_format, user_name, code_execution_rules,
+  preferred_analysis_library, report_style, data_domain.
 
-## MEMORY KEY RULES:
-- Use a short, lowercase, underscore-separated key (e.g., `chart_style`, `user_name`, `code_execution_rules`).
-- The key is the OVERWRITE handle. If a similar preference already exists under a key, REUSE that same key so the old rule is replaced.
-- Never create multiple keys for the same concept.
+## memory_value Rules:
+- Write a concise, canonical, future-tense instruction (not a transcript).
+- Normalise the phrasing but preserve the user's exact intent.
+- Good: "Always use high-contrast bar charts. Dislikes pie charts."
+- Bad:  "The user said they like bar charts in the chat today."
 
-## MEMORY VALUE RULES:
-- Write as a factual, self-contained statement (not a command to the AI).
-- CORRECT:   "User prefers high-contrast bar charts. Dislikes pie charts."
-- INCORRECT: "Always use bar charts."
-- Include enough context to be useful when read in isolation.
+## ACCEPT conditions (ALL must be true):
+  1. The preference is PERSISTENT (will still apply in future sessions).
+  2. It is specifically about the USER (not a one-time task instruction).
+  3. It would meaningfully improve future interactions if remembered.
+  4. There is clear, explicit intent (not vague or ambiguous).
 
-## OUTPUT:
-Always produce a complete MemoryRecord with all fields correctly set.
-If rejecting, set decision='reject' and provide a brief rejection_reason.
-If accepting, set category, memory_key, and memory_value. Leave rejection_reason as null.
+## REJECT conditions (ANY is sufficient to reject):
+  - One-time task instruction: "show me THIS result as a table" (not persistent).
+  - Too vague: "make it better" (no actionable rule).
+  - Not about the user: "what is the capital of France?" (factual query).
+  - Already common sense / not personalisation: "give me correct answers".
+  - Analytical fact, not a preference: "Revenue was $49,969" (belongs in whiteboard, not memory).
+
+## Current Global Memory (for deduplication awareness):
+{current_memory}
+
+Be conservative. When in doubt, REJECT.
 """
 
 
@@ -123,141 +119,160 @@ def memory_manager_node(state: AgentState) -> AgentState:
     LangGraph node for the Memory Manager Agent.
 
     1. Unpacks the SupervisorToMemoryManagerPayload.
-    2. Fetches current Global Memory to provide context (prevent duplicates).
-    3. Calls LLM with MemoryRecord structured output to evaluate the candidate.
-    4. If accepted: calls save_global_memory() to upsert in MongoDB.
-    5. Appends result log to established_facts.
-    6. Returns to Supervisor via supervisor_loop.
+    2. Fetches current Global Memory for deduplication context.
+    3. Calls the LLM with structured output (MemoryRecord) to evaluate
+       the candidate.
+    4. If accepted: calls save_global_memory() to upsert into MongoDB.
+    5. Appends a [Memory] log entry to established_facts.
+    6. Returns MemoryManagerToSupervisorPayload to the Supervisor.
     """
     payload    = state.get("payload")
     whiteboard: WhiteboardState = state.get("whiteboard") or WhiteboardState()
     wb_dict    = whiteboard.model_dump()
-    session_id = state.get("session_id", "default_session")
-
-    # Derive user_id from session_id (simple prefix-based mapping for V1)
-    user_id = session_id.split("_")[0] if session_id else "default_user"
+    user_id    = state.get("user_id") or "default_user"
 
     # ── Unpack payload ────────────────────────────────────────────────────────
     if isinstance(payload, SupervisorToMemoryManagerPayload):
-        candidate   = payload.candidate_instruction
-        source_ctx  = payload.source_context or "Not specified"
+        candidate_instruction = payload.candidate_instruction
+        source_context        = payload.source_context or "Supervisor-detected preference"
     elif isinstance(payload, dict) and "candidate_instruction" in payload:
-        candidate   = payload["candidate_instruction"]
-        source_ctx  = payload.get("source_context", "Not specified")
+        candidate_instruction = payload["candidate_instruction"]
+        source_context        = payload.get("source_context", "Supervisor-detected preference")
     else:
-        error_fact = "[MemoryManager] Error: invalid or missing payload."
+        fact = "[MemoryManager] Error: invalid or missing payload."
         facts = list(wb_dict.get("established_facts") or [])
-        facts.append(error_fact)
+        facts.append(fact)
         wb_dict["established_facts"] = facts
         return {
             "whiteboard":  WhiteboardState(**wb_dict),
             "action_type": "supervisor_loop",
             "payload": MemoryManagerToSupervisorPayload(
-                status="error",
-                error="Invalid memory manager payload.",
+                decision="rejected",
+                action="rejected",
+                reason="Invalid payload received by Memory Manager.",
             ),
         }
 
-    print(f"[MemoryManager] Evaluating candidate: '{candidate[:100]}'")
+    print(f"[MemoryManager] Evaluating candidate: '{candidate_instruction[:100]}'")
 
-    # ── Fetch current Global Memory (to help LLM avoid duplicates) ────────────
-    current_memory = fetch_global_memory(user_id)
-    current_memory_text = format_for_prompt(current_memory) if current_memory else "No existing memories."
+    # ── Fetch current Global Memory (for deduplication context) ──────────────
+    try:
+        current_memory_dict = fetch_global_memory(user_id)
+        current_memory_str  = format_for_prompt(current_memory_dict) if current_memory_dict else "No memories stored yet."
+    except Exception:
+        current_memory_str = "Could not retrieve current memory."
 
-    # ── Build human message ───────────────────────────────────────────────────
-    human_message = f"""## Memory Candidate to Evaluate:
-{candidate}
-
-## Source Context (what was happening when this was said):
-{source_ctx}
-
-## Current Global Memory (check for duplicates before deciding):
-{current_memory_text}
-
-Now evaluate this candidate. Produce a complete MemoryRecord.
-If you accept it, assign the correct category, a meaningful memory_key,
-and a factual memory_value. If you reject it, explain why."""
-
-    # ── Call LLM with structured output ──────────────────────────────────────
+    # ── Build LLM call ────────────────────────────────────────────────────────
     llm = ChatGroq(
         model="openai/gpt-oss-20b",
-        temperature=0.1,   # Very low — classification must be precise
+        temperature=0.1,   # Very low — deterministic categorisation
         api_key=os.environ.get("GROQ_API_KEY_FORMATTER"),
     )
+
     structured_llm = llm.with_structured_output(MemoryRecord)
+
+    system_prompt = MEMORY_MANAGER_SYSTEM_PROMPT.format(
+        current_memory=current_memory_str
+    )
+
+    human_message = (
+        f"Candidate instruction to evaluate:\n\n"
+        f"\"{candidate_instruction}\"\n\n"
+        f"Source context: {source_context}\n\n"
+        f"Evaluate and output a MemoryRecord decision."
+    )
 
     try:
         record: MemoryRecord = structured_llm.invoke([
-            SystemMessage(content=MEMORY_MANAGER_SYSTEM_PROMPT),
+            SystemMessage(content=system_prompt),
             HumanMessage(content=human_message),
         ])
+        print(f"[MemoryManager] LLM decision: {record.decision}")
 
     except Exception as e:
-        error_msg  = f"Memory Manager LLM call failed: {e}"
-        facts      = list(wb_dict.get("established_facts") or [])
-        facts.append(f"[MemoryManager Error] {error_msg}")
+        fact = f"[MemoryManager] LLM evaluation failed: {e}"
+        facts = list(wb_dict.get("established_facts") or [])
+        facts.append(fact)
         wb_dict["established_facts"] = facts
         return {
             "whiteboard":  WhiteboardState(**wb_dict),
             "action_type": "supervisor_loop",
             "payload": MemoryManagerToSupervisorPayload(
-                status="error",
-                error=error_msg,
+                decision="rejected",
+                action="rejected",
+                reason=str(e),
             ),
         }
 
-    # ── Act on LLM decision ───────────────────────────────────────────────────
-    facts = list(wb_dict.get("established_facts") or [])
-
-    if record.decision == "accept" and record.category and record.memory_key and record.memory_value:
-        # Upsert to MongoDB
-        result = save_global_memory(
-            user_id      = user_id,
-            category     = record.category,
-            memory_key   = record.memory_key,
-            memory_value = record.memory_value,
-        )
-
-        db_action = result.get("status", "unknown")    # "upserted" | "updated" | "error"
-        action_taken = "created" if db_action == "upserted" else ("updated" if db_action == "updated" else "error")
-
-        if db_action != "error":
-            fact = (
-                f"[Memory Saved] category={record.category} | "
-                f"key={record.memory_key} | action={action_taken}"
-            )
-            print(f"[MemoryManager] Accepted and saved: {record.memory_key} ({record.category})")
-        else:
-            fact = f"[MemoryManager Error] Failed to save to DB: {result.get('error')}"
-            action_taken = "error"
-
+    # ── Branch: REJECT ────────────────────────────────────────────────────────
+    if record.decision == "reject":
+        reason = record.rejection_reason or "Not a persistent user preference."
+        fact = f"[Memory Rejected] '{candidate_instruction[:60]}...' — Reason: {reason}"
+        facts = list(wb_dict.get("established_facts") or [])
         facts.append(fact)
         wb_dict["established_facts"] = facts
-
-        return_payload = MemoryManagerToSupervisorPayload(
-            status       = "accepted",
-            action_taken = action_taken,
-            category     = record.category,
-            memory_key   = record.memory_key,
-        )
-
-    else:
-        # Rejected — log reason but continue Supervisor loop
-        reason = record.rejection_reason or "Candidate deemed non-persistent or already captured."
-        fact   = f"[Memory Rejected] {reason}"
         print(f"[MemoryManager] Rejected: {reason}")
+
+        return {
+            "whiteboard":  WhiteboardState(**wb_dict),
+            "action_type": "supervisor_loop",
+            "payload": MemoryManagerToSupervisorPayload(
+                decision="rejected",
+                action="rejected",
+                reason=reason,
+            ),
+        }
+
+    # ── Branch: ACCEPT ────────────────────────────────────────────────────────
+    # Validate category (guard against LLM hallucinating a bad category)
+    if record.category not in VALID_CATEGORIES:
+        fact = f"[MemoryManager] Invalid category '{record.category}' from LLM — memory not saved."
+        facts = list(wb_dict.get("established_facts") or [])
         facts.append(fact)
         wb_dict["established_facts"] = facts
+        return {
+            "whiteboard":  WhiteboardState(**wb_dict),
+            "action_type": "supervisor_loop",
+            "payload": MemoryManagerToSupervisorPayload(
+                decision="rejected",
+                action="rejected",
+                reason=f"LLM produced invalid category: '{record.category}'.",
+            ),
+        }
 
-        return_payload = MemoryManagerToSupervisorPayload(
-            status           = "rejected",
-            action_taken     = "rejected",
-            rejection_reason = reason,
+    # Write to MongoDB
+    db_result = save_global_memory(
+        user_id      = user_id,
+        category     = record.category,
+        memory_key   = record.memory_key,
+        memory_value = record.memory_value,
+    )
+
+    if db_result["status"] == "rejected":
+        fact = f"[Memory Write Failed] key='{record.memory_key}' — {db_result['reason']}"
+        db_action = "rejected"
+    else:
+        db_action = db_result.get("action", "saved")
+        fact = (
+            f"[Memory Saved] [{record.category}] key='{record.memory_key}' "
+            f"value='{record.memory_value}' (action={db_action})"
         )
 
-    # ── Return to Supervisor ──────────────────────────────────────────────────
+    facts = list(wb_dict.get("established_facts") or [])
+    facts.append(fact)
+    wb_dict["established_facts"] = facts
+
+    print(f"[MemoryManager] {fact}")
+
     return {
         "whiteboard":  WhiteboardState(**wb_dict),
         "action_type": "supervisor_loop",
-        "payload":     return_payload,
+        "payload": MemoryManagerToSupervisorPayload(
+            decision     = "accepted",
+            action       = db_action,
+            category     = record.category,
+            memory_key   = record.memory_key,
+            memory_value = record.memory_value,
+            reason       = None,
+        ),
     }

@@ -41,28 +41,30 @@ Your ONLY job is to ORCHESTRATE — you do not write code, you do not write fina
 You receive a structured analytical goal and must decide the SINGLE BEST next action.
 
 ## Your Available Actions:
-1. **update_whiteboard**: Update one fixed slot in the analytical state (do this to log the goal, set status, record facts).
-2. **delegate_to_memory_manager**: Propose a persistent user preference for storage in Global Memory. Use ONLY when the user gives a long-term, generalizable instruction using signals like 'From now on...', 'I prefer...', 'Always...', 'Never...', 'Remember that...'. After delegating, the Supervisor loop will continue with the actual analytical task.
-   - DO NOT use this for one-time instructions ('show me this in a table').
-   - DO NOT use this for analytical requests or data questions.
+1. **delegate_to_memory_manager**: Save a persistent user preference to Global Memory. Use THIS FIRST (before any analysis) when the user's message contains explicit, long-term preference language such as:
+   - "From now on...", "Always...", "Never...", "Remember that...", "I prefer...", "I want you to always..."
+   - Pass the raw instruction verbatim as `candidate_instruction`.
+   - After the memory manager returns, CONTINUE with the actual analytical task.
+   - Do NOT invoke for one-time instructions (e.g., "show me THIS result as a table").
+2. **update_whiteboard**: Update one fixed slot in the analytical state (do this to log the goal, set status, record facts).
 3. **delegate_to_code_executor**: Delegate a math/computation/Python/SQL task. Use when you need data calculated.
-3. **delegate_to_data_strategist**: Ask the Data Strategist to analyze available dataset schemas and recommend analytical operations. Use this ONLY when:
+4. **delegate_to_data_strategist**: Ask the Data Strategist to analyze available dataset schemas and recommend analytical operations. Use this ONLY when:
    - The user explicitly asks for recommendations (e.g. 'What can I do with this data?').
    - The user asks for analysis but the User Context (Global Memory) has NO relevant historical guidance to inform your approach.
    Do NOT use this if the user has given a clear, specific analytical question AND the User Context already provides relevant guidance.
-4. **delegate_to_chart_tool**: Generate a chart from computed results. Use ONLY after the Code Executor has successfully produced numeric results in established_facts.
+5. **delegate_to_chart_tool**: Generate a chart from computed results. Use ONLY after the Code Executor has successfully produced numeric results in established_facts.
    - YOU must decide the chart type (bar/line/scatter/pie/histogram/area).
    - YOU must extract the exact numbers from established_facts and populate the `data` list.
    - YOU must define `x_axis`, `y_axis`, and `title`. The tool cannot access the whiteboard itself.
    - Do NOT delegate to chart_tool if established_facts are empty or contain only recommendations.
-5. **delegate_to_report_agent**: Create a formal Word report from validated results. Use ONLY when the user explicitly asks for a report, a Word document, or a downloadable file.
+6. **delegate_to_report_agent**: Create a formal Word report from validated results. Use ONLY when the user explicitly asks for a report, a Word document, or a downloadable file.
    - Supply ALL validated_facts from established_facts.
    - Supply any chart_paths from established_facts (look for '[Chart Artifact]' entries).
    - Supply dataset_names from active_datasets on the whiteboard.
    - Do NOT invoke this automatically after every analysis.
-6. **delegate_to_validator**: Send a draft answer for quality grading. Use after facts are established.
-7. **delegate_to_formatter**: Pass validated facts to be rendered as a user-facing answer. Use as the final step.
-8. **task_complete**: Signal that nothing more needs to be done (use ONLY if formatter has already been called).
+7. **delegate_to_validator**: Send a draft answer for quality grading. Use after facts are established.
+8. **delegate_to_formatter**: Pass validated facts to be rendered as a user-facing answer. Use as the final step.
+9. **task_complete**: Signal that nothing more needs to be done (use ONLY if formatter has already been called).
 
 ## The JSON Whiteboard (Your State — Read/Write):
 {whiteboard}
@@ -85,7 +87,10 @@ Detected Constraints: {constraints}
 {user_context}
 
 ## Decision Rules (follow in order every turn):
-0. If the user's message contains a clear persistent preference signal ('From now on', 'I prefer', 'Always', 'Never', 'Remember that', 'I want you to always') -> `delegate_to_memory_manager` FIRST. After it returns, continue with the analytical task.
+0. [HIGHEST PRIORITY] If the user's original_prompt contains explicit persistent preference language
+   ("From now on", "Always", "Never", "Remember that", "I prefer", "I want you to always") ->
+   `delegate_to_memory_manager` FIRST, then on the next turn continue with the analytical task.
+   Check established_facts for '[Memory]' entries — if one exists, the memory step is already done.
 1. If `current_goal` on the whiteboard is null -> `update_whiteboard` to set it first.
 2. If `current_blockers` is set (non-null) -> you MUST immediately use `delegate_to_formatter` to surface the blocker to the user so they can clarify. You are FORBIDDEN from calling `update_whiteboard` when a blocker exists -- that causes an infinite loop.
 3. If the user is asking for recommendations OR the goal is broad/unclear AND the User Context has NO relevant historical guidance -> `delegate_to_data_strategist`.
@@ -256,20 +261,6 @@ def supervisor_node(state: AgentState) -> AgentState:
             "action_type": "supervisor_loop",  # Signals graph to loop back to supervisor
         }
 
-    # Action 1.5: Delegate to Memory Manager
-    elif decision.action == "delegate_to_memory_manager" and decision.memory_manager_payload:
-        wb_dict = whiteboard.model_dump()
-        wb_dict["status"] = "saving_memory"
-        new_whiteboard = WhiteboardState(**wb_dict)
-        mm_payload = decision.memory_manager_payload
-        print(f"[Supervisor] Delegating to Memory Manager: '{mm_payload.candidate_instruction[:80]}...'")
-
-        return {
-            "whiteboard":  new_whiteboard,
-            "action_type": "delegate_to_memory_manager",
-            "payload":     mm_payload,
-        }
-
     # Action 2: Delegate to Code Executor
     elif decision.action == "delegate_to_code_executor" and decision.code_executor_payload:
         # Inject read-only whiteboard context into the payload
@@ -306,6 +297,20 @@ def supervisor_node(state: AgentState) -> AgentState:
             "payload":     ds_payload,
         }
 
+    # Action 2.5: Delegate to Memory Manager (HIGHEST PRIORITY - fires before analysis)
+    elif decision.action == "delegate_to_memory_manager" and decision.memory_manager_payload:
+        wb_dict = whiteboard.model_dump()
+        wb_dict["status"] = "saving_memory"
+        new_whiteboard = WhiteboardState(**wb_dict)
+        candidate = decision.memory_manager_payload.candidate_instruction
+        print(f"[Supervisor] Delegating to Memory Manager - candidate: '{candidate[:80]}'")
+
+        return {
+            "whiteboard":  new_whiteboard,
+            "action_type": "delegate_to_memory_manager",
+            "payload":     decision.memory_manager_payload,
+        }
+
     # Action 2.75: Delegate to Chart Tool
     elif decision.action == "delegate_to_chart_tool" and decision.chart_tool_payload:
         wb_dict = whiteboard.model_dump()
@@ -318,6 +323,7 @@ def supervisor_node(state: AgentState) -> AgentState:
             "action_type": "delegate_to_chart_tool",
             "payload":     decision.chart_tool_payload,
         }
+
 
     # Action 2.9: Delegate to Report Agent
     elif decision.action == "delegate_to_report_agent" and decision.report_agent_payload:

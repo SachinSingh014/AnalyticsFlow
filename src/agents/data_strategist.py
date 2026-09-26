@@ -160,8 +160,8 @@ Given the user's goal and the available dataset metadata, identify meaningful an
 Write your analysis plan as clear, structured text. Do NOT output JSON here."""
 
 # Step 2 — Formatting Phase instruction appended to the research conversation
-FORMAT_INSTRUCTION = """Based on your research and analysis above, now produce your final structured output.
-Return ALL recommended operations you identified. Do not omit any fields."""
+FORMAT_INSTRUCTION = """Based on your research and analysis above, now produce your final structured output in JSON format.
+Return ALL recommended operations you identified. Do not omit any fields. The output must be a valid JSON object matching the provided schema."""
 
 
 # ─────────────────────────────────────────────────────────────────────────────

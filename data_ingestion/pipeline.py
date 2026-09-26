@@ -11,6 +11,7 @@ from data_ingestion.models import DatasetModel, DocumentModel, DataObjectModel
 from data_ingestion.loaders.text_loader import TextLoader
 from data_ingestion.loaders.pdf_loader import PDFLoader
 from data_ingestion.loaders.excel_loader import ExcelLoader
+from data_ingestion.loaders.csv_loader import CSVLoader
 from data_ingestion.processing.normalizer import normalize_text
 from data_ingestion.processing.chunker import get_chunker
 from data_ingestion.processing.metadata import enrich_nodes_with_metadata
@@ -28,6 +29,8 @@ def get_loader(file_path: str):
         return PDFLoader(file_path)
     elif ext in [".xls", ".xlsx"]:
         return ExcelLoader(file_path)
+    elif ext == ".csv":
+        return CSVLoader(file_path)
     else:
         raise UnsupportedFileTypeError(f"Unsupported file type: {ext}")
 
@@ -183,9 +186,14 @@ def ingest(file_path: str) -> Dict[str, Any]:
         else:
             rag_reference = None
             logger.warning("No nodes generated to store in Qdrant.")
+            
+        # 13b. Generate DatasetMetadata
+        from data_ingestion.processing.dataset_metadata_extractor import extract_dataset_metadata
+        dataset_metadata_obj = extract_dataset_metadata(stored_path, dataset_id, file_name)
+        dataset_metadata_dict = dataset_metadata_obj.model_dump() if dataset_metadata_obj else None
 
         # 14 & 15. Update RAG Reference and Mark READY
-        metadata_db.update_dataset_status(dataset_id, "READY", rag_reference)
+        metadata_db.update_dataset_status(dataset_id, "READY", rag_reference, dataset_metadata_dict)
         logger.info(f"Ingestion completed for dataset {dataset_id}")
         return {"status": "SUCCESS", "dataset_id": dataset_id, "rag_reference": rag_reference}
 

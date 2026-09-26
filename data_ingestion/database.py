@@ -27,6 +27,7 @@ class MetadataDatabase:
                 source_type TEXT NOT NULL,
                 status TEXT NOT NULL,
                 rag_reference TEXT,
+                dataset_metadata TEXT,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )
@@ -69,10 +70,11 @@ class MetadataDatabase:
         with self._get_connection() as conn:
             cursor = conn.cursor()
             rag_ref = json.dumps(dataset.rag_reference) if dataset.rag_reference else None
+            meta_ref = json.dumps(dataset.dataset_metadata) if dataset.dataset_metadata else None
             cursor.execute('''
-            INSERT INTO datasets (dataset_id, name, source_type, status, rag_reference, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            ''', (dataset.dataset_id, dataset.name, dataset.source_type, dataset.status, rag_ref, dataset.created_at, dataset.updated_at))
+            INSERT INTO datasets (dataset_id, name, source_type, status, rag_reference, dataset_metadata, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (dataset.dataset_id, dataset.name, dataset.source_type, dataset.status, rag_ref, meta_ref, dataset.created_at, dataset.updated_at))
             conn.commit()
 
     def get_dataset(self, dataset_id: str) -> Optional[DatasetModel]:
@@ -82,29 +84,45 @@ class MetadataDatabase:
             row = cursor.fetchone()
             if row:
                 rag_ref = json.loads(row['rag_reference']) if row['rag_reference'] else None
+                meta_ref = json.loads(row['dataset_metadata']) if 'dataset_metadata' in row.keys() and row['dataset_metadata'] else None
                 return DatasetModel(
                     dataset_id=row['dataset_id'],
                     name=row['name'],
                     source_type=row['source_type'],
                     status=row['status'],
                     rag_reference=rag_ref,
+                    dataset_metadata=meta_ref,
                     created_at=row['created_at'],
                     updated_at=row['updated_at']
                 )
         return None
 
-    def update_dataset_status(self, dataset_id: str, status: str, rag_reference: Optional[Dict[str, Any]] = None):
+    def update_dataset_status(self, dataset_id: str, status: str, rag_reference: Optional[Dict[str, Any]] = None, dataset_metadata: Optional[Dict[str, Any]] = None):
         with self._get_connection() as conn:
             cursor = conn.cursor()
             now = datetime.now().isoformat()
-            if rag_reference:
-                cursor.execute('''
-                UPDATE datasets SET status = ?, rag_reference = ?, updated_at = ? WHERE dataset_id = ?
-                ''', (status, json.dumps(rag_reference), now, dataset_id))
-            else:
-                cursor.execute('''
-                UPDATE datasets SET status = ?, updated_at = ? WHERE dataset_id = ?
-                ''', (status, now, dataset_id))
+            
+            updates = ["status = ?", "updated_at = ?"]
+            params = [status, now]
+            
+            if rag_reference is not None:
+                updates.append("rag_reference = ?")
+                params.append(json.dumps(rag_reference))
+                
+            if dataset_metadata is not None:
+                # Add dataset_metadata column if it doesn't exist (for backward compatibility)
+                try:
+                    cursor.execute("ALTER TABLE datasets ADD COLUMN dataset_metadata TEXT")
+                except sqlite3.OperationalError:
+                    pass # Column already exists
+                    
+                updates.append("dataset_metadata = ?")
+                params.append(json.dumps(dataset_metadata))
+                
+            query = f"UPDATE datasets SET {', '.join(updates)} WHERE dataset_id = ?"
+            params.append(dataset_id)
+            
+            cursor.execute(query, tuple(params))
             conn.commit()
 
     def insert_document(self, doc: DocumentModel):

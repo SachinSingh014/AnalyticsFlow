@@ -16,8 +16,11 @@ All downstream agents (Supervisor, Code Executor, Data Strategist) receive
 exact, verified filenames and never perform their own alias resolution.
 """
 
+import json
 from langchain_groq import ChatGroq
 from langchain_core.messages import SystemMessage, HumanMessage
+from pydantic import BaseModel, Field
+from typing import Literal
 
 from src.schemas.state_models import AgentState
 from src.schemas.envelopes import (
@@ -29,41 +32,8 @@ from src.core.connections import get_dataset_registry, seed_dataset_registry
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# System Prompt Template
-# ─────────────────────────────────────────────────────────────────────────────
-
-INTERACTION_SYSTEM_PROMPT = """You are the Interaction Agent for a Data Analysis Multi-Agent system.
-Your job is to act as a strict gateway. You receive a user's prompt and must classify it into one of two categories:
-
-1. 'execute_analytical_goal': The user is asking a data-related question, requesting an analysis, a chart, or querying a document.
-2. 'reject_out_of_domain': The user is asking for something completely unrelated (e.g., creative writing, general trivia, coding a non-data app).
-
-## Dataset Alias Rules
-The following datasets are available in this system. Their exact aliases are:
-{available_aliases}
-
-If the user mentions any data in their request, you MUST identify which alias from the list above best matches their intent.
-Extract that alias EXACTLY as it appears in the list above into the `extracted_dataset_alias` field.
-If the user does not mention any specific dataset, leave `extracted_dataset_alias` as an empty string.
-
-## Output Rules
-You must output a strict JSON classification based on the provided schema.
-Never invent dataset names. Only use the aliases provided.
-
-The JSON object must match this schema perfectly:
-{schema_instructions}
-"""
-
-
-# ─────────────────────────────────────────────────────────────────────────────
 # Extended classification schema with alias extraction
-# We extend InteractionClassification at runtime to include the alias field.
-# The alias is extracted by the LLM, then resolved to a filename in Python.
 # ─────────────────────────────────────────────────────────────────────────────
-
-from pydantic import BaseModel, Field
-from typing import Optional, Literal
-
 
 class InteractionClassificationWithAlias(BaseModel):
     """Extended classification that also extracts a dataset alias from the user's prompt."""
@@ -97,6 +67,42 @@ class InteractionClassificationWithAlias(BaseModel):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# System Prompt Template
+# ─────────────────────────────────────────────────────────────────────────────
+
+INTERACTION_SYSTEM_PROMPT = """You are the Interaction Agent for a Data Analysis Multi-Agent system.
+Your job is to act as a strict gateway. You receive a user's prompt and must classify it into one of two categories:
+
+1. 'execute_analytical_goal': The user is asking a data-related question, requesting an analysis, a chart, or querying a document.
+2. 'reject_out_of_domain': The user is asking for something completely unrelated (e.g., creative writing, general trivia, coding a non-data app).
+
+## Conversation History (for understanding follow-up messages)
+Use the conversation history to understand what the user is referring to.
+For example, if a previous assistant message listed 5 analysis options and the user says "do option 5",
+extract the 5th option as the new analytical goal.
+
+{history_block}
+
+## Dataset Alias Rules
+The following datasets are available in this system. Their exact aliases are:
+{available_aliases}
+
+If the user mentions any data in their request OR the conversation history references a dataset,
+extract that alias EXACTLY as it appears in the list above into the `extracted_dataset_alias` field.
+If no dataset is mentioned anywhere, leave `extracted_dataset_alias` as an empty string.
+
+## STRICT Output Rules
+You MUST output a valid JSON object. No markdown, no explanation — ONLY raw JSON.
+The JSON object MUST use these EXACT field names:
+
+{schema_instructions}
+
+Example of valid output:
+{{"action_type": "execute_analytical_goal", "extracted_goal": "average accuracy per model type", "detected_constraints": [], "extracted_dataset_alias": "hackathon data", "rejection_category": "", "rejection_reason": "", "suggested_redirect": ""}}
+"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Interaction Node
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -108,12 +114,16 @@ def interaction_node(state: AgentState) -> AgentState:
     Flow:
       1. Fetch dataset registry from MongoDB (with DEFAULT_REGISTRY fallback).
       2. Seed the registry if this is the first startup.
-      3. Inject alias list into the LLM's system prompt.
-      4. LLM classifies intent and extracts the matching dataset alias.
-      5. Python resolves alias → exact filename via registry lookup.
-      6. Return fully resolved payload to the graph.
+      3. Fetch recent conversation history from sliding window.
+      4. Inject alias list + schema + history into the LLM's system prompt.
+      5. LLM outputs raw JSON which we manually parse (more robust than json_mode).
+      6. Python resolves alias → exact filename via registry lookup.
+      7. Return fully resolved payload to the graph.
     """
+    from src.memory.sliding_window import fetch_recent_messages, format_for_prompt
+
     user_prompt = state["user_original_prompt"]
+    session_id  = state.get("session_id", "default_sess")
 
     # ── Step 1: Fetch & seed registry ────────────────────────────────────────
     seed_dataset_registry()
@@ -121,37 +131,64 @@ def interaction_node(state: AgentState) -> AgentState:
     available_aliases = list(dataset_registry.keys())
     aliases_formatted = "\n".join(f"  - {a}" for a in available_aliases)
 
-    # ── Step 1.5: Fetch Recent Conversation History ───────────────────────────
-    from src.memory.sliding_window import fetch_recent_messages, format_for_prompt
-    session_id = state.get("session_id", "default_sess")
+    # ── Step 2: Fetch recent conversation history ─────────────────────────────
     recent_msgs = fetch_recent_messages(session_id)
     history_str = format_for_prompt(recent_msgs)
+    history_block = (
+        f"Recent conversation:\n{history_str}"
+        if history_str and history_str != "No recent conversation history."
+        else "No prior conversation history."
+    )
 
-    # ── Step 2: Build the LLM with structured output ──────────────────────────
+    # ── Step 3: Build schema string for prompt injection ──────────────────────
+    schema_str = json.dumps(InteractionClassificationWithAlias.model_json_schema(), indent=2)
+
+    # ── Step 4: Call LLM with raw JSON output (NOT with_structured_output) ────
+    # Using raw ChatGroq instead of with_structured_output avoids all the
+    # json_mode / function-calling compatibility issues with open-source models.
     llm = ChatGroq(
         model="openai/gpt-oss-20b",
         temperature=0.0,
-    ).with_structured_output(InteractionClassificationWithAlias, method="json_mode")
-
-    schema_str = json.dumps(InteractionClassificationWithAlias.model_json_schema(), indent=2)
+    )
 
     messages = [
         SystemMessage(content=INTERACTION_SYSTEM_PROMPT.format(
             available_aliases=aliases_formatted,
             schema_instructions=schema_str,
+            history_block=history_block,
         )),
-        HumanMessage(content=f"Conversation History:\n{history_str}\n\nUser's Latest Prompt: {user_prompt}"),
+        HumanMessage(content=f"User's Latest Prompt: {user_prompt}"),
     ]
 
-    result: InteractionClassificationWithAlias = llm.invoke(messages)
+    raw_response = llm.invoke(messages)
+    raw_text = raw_response.content.strip()
 
-    # ── Step 3: Resolve alias → exact filename ────────────────────────────────
+    # ── Step 5: Parse JSON manually — resilient fallback on failure ───────────
+    result: InteractionClassificationWithAlias | None = None
+    try:
+        # Strip any accidental markdown fences the model might wrap around output
+        if raw_text.startswith("```"):
+            raw_text = raw_text.split("```")[1]
+            if raw_text.startswith("json"):
+                raw_text = raw_text[4:]
+        parsed = json.loads(raw_text)
+        result  = InteractionClassificationWithAlias(**parsed)
+    except Exception:
+        # Graceful fallback: treat as analytical goal with the raw prompt
+        result = InteractionClassificationWithAlias(
+            action_type="execute_analytical_goal",
+            extracted_goal=user_prompt,
+            detected_constraints=[],
+            extracted_dataset_alias="",
+        )
+
+    # ── Step 6: Resolve alias → exact filename ────────────────────────────────
     resolved_filenames: list[str] = []
     alias = (result.extracted_dataset_alias or "").strip().lower()
     if alias and alias in dataset_registry:
         resolved_filenames = [dataset_registry[alias]]
 
-    # ── Step 4: Build the correct return payload ──────────────────────────────
+    # ── Step 7: Build the correct return payload ──────────────────────────────
     if result.action_type == "execute_analytical_goal":
         from src.schemas.envelopes import InteractionToSupervisorPayload
         payload = InteractionToSupervisorPayload(

@@ -18,6 +18,7 @@ from src.agents.data_strategist import data_strategist_node
 from src.agents.code_executor import code_executor_node
 from src.agents.chart_node import chart_node
 from src.agents.report_agent import report_agent_node
+from src.agents.memory_manager import memory_manager_node
 from src.agents.validation import validation_node
 from src.agents.response_formatter import formatter_node
 from src.core.middleware import start_trace, set_root_span, set_session_id
@@ -46,6 +47,8 @@ def route_supervisor(state: AgentState) -> str:
     action = state.get("action_type")
     if action == "supervisor_loop":
         return "supervisor"
+    elif action == "delegate_to_memory_manager":
+        return "memory_manager"
     elif action == "delegate_to_data_strategist":
         return "data_strategist"
     elif action == "delegate_to_code_executor":
@@ -85,6 +88,7 @@ def build_graph():
     workflow.add_node("interaction",       interaction_node)
     workflow.add_node("context_hydrator",  context_hydrator_node)
     workflow.add_node("supervisor",        supervisor_node)
+    workflow.add_node("memory_manager",    memory_manager_node)
     workflow.add_node("data_strategist",   data_strategist_node)
     workflow.add_node("code_executor",     code_executor_node)
     workflow.add_node("chart_tool",        chart_node)
@@ -113,6 +117,7 @@ def build_graph():
         route_supervisor,
         {
             "supervisor":       "supervisor",
+            "memory_manager":   "memory_manager",
             "data_strategist":  "data_strategist",
             "code_executor":    "code_executor",
             "chart_tool":       "chart_tool",
@@ -121,6 +126,13 @@ def build_graph():
             "formatter":        "formatter",
             END: END,
         }
+    )
+
+    # Memory Manager -> back to Supervisor
+    workflow.add_conditional_edges(
+        "memory_manager",
+        route_child_agent,
+        {"supervisor": "supervisor"}
     )
 
     # Data Strategist → back to Supervisor

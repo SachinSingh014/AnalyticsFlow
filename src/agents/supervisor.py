@@ -42,7 +42,10 @@ You receive a structured analytical goal and must decide the SINGLE BEST next ac
 
 ## Your Available Actions:
 1. **update_whiteboard**: Update one fixed slot in the analytical state (do this to log the goal, set status, record facts).
-2. **delegate_to_code_executor**: Delegate a math/computation/Python/SQL task. Use when you need data calculated.
+2. **delegate_to_memory_manager**: Propose a persistent user preference for storage in Global Memory. Use ONLY when the user gives a long-term, generalizable instruction using signals like 'From now on...', 'I prefer...', 'Always...', 'Never...', 'Remember that...'. After delegating, the Supervisor loop will continue with the actual analytical task.
+   - DO NOT use this for one-time instructions ('show me this in a table').
+   - DO NOT use this for analytical requests or data questions.
+3. **delegate_to_code_executor**: Delegate a math/computation/Python/SQL task. Use when you need data calculated.
 3. **delegate_to_data_strategist**: Ask the Data Strategist to analyze available dataset schemas and recommend analytical operations. Use this ONLY when:
    - The user explicitly asks for recommendations (e.g. 'What can I do with this data?').
    - The user asks for analysis but the User Context (Global Memory) has NO relevant historical guidance to inform your approach.
@@ -82,6 +85,7 @@ Detected Constraints: {constraints}
 {user_context}
 
 ## Decision Rules (follow in order every turn):
+0. If the user's message contains a clear persistent preference signal ('From now on', 'I prefer', 'Always', 'Never', 'Remember that', 'I want you to always') -> `delegate_to_memory_manager` FIRST. After it returns, continue with the analytical task.
 1. If `current_goal` on the whiteboard is null -> `update_whiteboard` to set it first.
 2. If `current_blockers` is set (non-null) -> you MUST immediately use `delegate_to_formatter` to surface the blocker to the user so they can clarify. You are FORBIDDEN from calling `update_whiteboard` when a blocker exists -- that causes an infinite loop.
 3. If the user is asking for recommendations OR the goal is broad/unclear AND the User Context has NO relevant historical guidance -> `delegate_to_data_strategist`.
@@ -250,6 +254,20 @@ def supervisor_node(state: AgentState) -> AgentState:
         return {
             "whiteboard":  new_whiteboard,
             "action_type": "supervisor_loop",  # Signals graph to loop back to supervisor
+        }
+
+    # Action 1.5: Delegate to Memory Manager
+    elif decision.action == "delegate_to_memory_manager" and decision.memory_manager_payload:
+        wb_dict = whiteboard.model_dump()
+        wb_dict["status"] = "saving_memory"
+        new_whiteboard = WhiteboardState(**wb_dict)
+        mm_payload = decision.memory_manager_payload
+        print(f"[Supervisor] Delegating to Memory Manager: '{mm_payload.candidate_instruction[:80]}...'")
+
+        return {
+            "whiteboard":  new_whiteboard,
+            "action_type": "delegate_to_memory_manager",
+            "payload":     mm_payload,
         }
 
     # Action 2: Delegate to Code Executor

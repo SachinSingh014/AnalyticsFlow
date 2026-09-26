@@ -246,6 +246,95 @@ class DataStrategistToSupervisorPayload(BaseModel):
 
 
 # ---------------------------------------------------------
+# Memory Manager Envelopes
+# ---------------------------------------------------------
+
+class SupervisorToMemoryManagerPayload(BaseModel):
+    """Supervisor proposes a memory candidate to the Memory Manager for evaluation.
+    The Supervisor should only send this when the user expresses a clear, long-term
+    preference or persistent instruction (e.g. 'From now on...', 'I prefer...', 'Always...').
+    One-time instructions must NOT be forwarded here.
+    """
+    candidate_instruction: str = Field(
+        description=(
+            "The verbatim or lightly paraphrased user instruction that may be a "
+            "persistent preference (e.g. 'User prefers high-contrast bar charts over pie charts.')."
+        )
+    )
+    source_context: Optional[str] = Field(
+        default=None,
+        description="Optional: the analytical goal or conversation context that surfaced this candidate."
+    )
+
+
+class MemoryRecord(BaseModel):
+    """
+    Structured output schema for the Memory Manager LLM.
+    Forces the LLM to classify and structure a memory candidate into
+    the exact production-grade schema required by the Global Memory database.
+
+    Valid categories (from global_memory.md):
+      - demographic            : User identity info (name, role, company, etc.)
+      - formatting_preference  : How user wants output presented (charts, tables, tone).
+      - analytical_constraint  : Rules governing HOW analysis is performed (tools, methods).
+      - domain_knowledge       : Expertise, industry, data context the user operates in.
+    """
+    decision: Literal["accept", "reject"] = Field(
+        description=(
+            "Whether this candidate deserves to become a persistent Global Memory entry. "
+            "'reject' if it is a one-time instruction, conversational filler, or already captured."
+        )
+    )
+    rejection_reason: Optional[str] = Field(
+        default=None,
+        description="If decision is 'reject', briefly explain why."
+    )
+    category: Optional[Literal[
+        "demographic",
+        "formatting_preference",
+        "analytical_constraint",
+        "domain_knowledge",
+    ]] = Field(
+        default=None,
+        description=(
+            "The category this memory belongs to. Required if decision is 'accept'. "
+            "Must be exactly one of the four valid categories."
+        )
+    )
+    memory_key: Optional[str] = Field(
+        default=None,
+        description=(
+            "A short, lowercase, underscore-separated unique identifier for this preference "
+            "within its category (e.g. 'chart_style', 'code_execution_rules', 'user_name'). "
+            "Required if decision is 'accept'. Reuse an existing key to OVERWRITE old data."
+        )
+    )
+    memory_value: Optional[str] = Field(
+        default=None,
+        description=(
+            "The clear, complete, self-contained rule or fact to store. "
+            "Required if decision is 'accept'. Write as a factual statement, not a command. "
+            "Example: 'User prefers high-contrast bar charts. Dislikes pie charts.'"
+        )
+    )
+
+
+class MemoryManagerToSupervisorPayload(BaseModel):
+    """Result returned from the Memory Manager Agent back to the Supervisor."""
+    status: Literal["accepted", "rejected", "error"] = Field(
+        description="Outcome of the memory candidate evaluation."
+    )
+    action_taken: Optional[Literal["created", "updated", "rejected", "error"]] = Field(
+        default=None,
+        description="What the Memory Manager did with the candidate."
+    )
+    category: Optional[str] = Field(default=None, description="Category of the saved/rejected memory.")
+    memory_key: Optional[str] = Field(default=None, description="Key that was upserted (if accepted).")
+    rejection_reason: Optional[str] = Field(default=None, description="Why the candidate was rejected.")
+    error: Optional[str] = Field(default=None, description="Error message if status is 'error'.")
+
+
+# ---------------------------------------------------------
 # Supervisor Decision Schema
 # The LLM must choose ONE action per reasoning turn.
 # This enforces a single, deterministic decision at each step.
@@ -260,6 +349,7 @@ class WhiteboardUpdate(BaseModel):
 
 class SupervisorDecision(BaseModel):
     """
+
     The strictly typed output of the Supervisor's reasoning turn.
     The LLM must choose exactly ONE action per invocation.
     """
@@ -268,6 +358,7 @@ class SupervisorDecision(BaseModel):
     )
     action: Literal[
         "update_whiteboard",
+        "delegate_to_memory_manager",
         "delegate_to_code_executor",
         "delegate_to_data_strategist",
         "delegate_to_chart_tool",
@@ -305,4 +396,8 @@ class SupervisorDecision(BaseModel):
     formatter_payload: Optional[SupervisorToFormatterPayload] = Field(
         default=None,
         description="Populate ONLY if action is 'delegate_to_formatter'."
+    )
+    memory_manager_payload: Optional["SupervisorToMemoryManagerPayload"] = Field(
+        default=None,
+        description="Populate ONLY if action is 'delegate_to_memory_manager'. Supply the raw candidate instruction."
     )

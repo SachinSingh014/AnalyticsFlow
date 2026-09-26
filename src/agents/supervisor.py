@@ -52,9 +52,14 @@ You receive a structured analytical goal and must decide the SINGLE BEST next ac
    - YOU must extract the exact numbers from established_facts and populate the `data` list.
    - YOU must define `x_axis`, `y_axis`, and `title`. The tool cannot access the whiteboard itself.
    - Do NOT delegate to chart_tool if established_facts are empty or contain only recommendations.
-5. **delegate_to_validator**: Send a draft answer for quality grading. Use after facts are established.
-6. **delegate_to_formatter**: Pass validated facts to be rendered as a user-facing answer. Use as the final step.
-7. **task_complete**: Signal that nothing more needs to be done (use ONLY if formatter has already been called).
+5. **delegate_to_report_agent**: Create a formal Word report from validated results. Use ONLY when the user explicitly asks for a report, a Word document, or a downloadable file.
+   - Supply ALL validated_facts from established_facts.
+   - Supply any chart_paths from established_facts (look for '[Chart Artifact]' entries).
+   - Supply dataset_names from active_datasets on the whiteboard.
+   - Do NOT invoke this automatically after every analysis.
+6. **delegate_to_validator**: Send a draft answer for quality grading. Use after facts are established.
+7. **delegate_to_formatter**: Pass validated facts to be rendered as a user-facing answer. Use as the final step.
+8. **task_complete**: Signal that nothing more needs to be done (use ONLY if formatter has already been called).
 
 ## The JSON Whiteboard (Your State — Read/Write):
 {whiteboard}
@@ -77,16 +82,17 @@ Detected Constraints: {constraints}
 {user_context}
 
 ## Decision Rules (follow in order every turn):
-1. If `current_goal` on the whiteboard is null → `update_whiteboard` to set it first.
-2. If `current_blockers` is set (non-null) → you MUST immediately use `delegate_to_formatter` to surface the blocker to the user so they can clarify. You are FORBIDDEN from calling `update_whiteboard` when a blocker exists — that causes an infinite loop.
-3. If the user is asking for recommendations OR the goal is broad/unclear AND the User Context has NO relevant historical guidance → `delegate_to_data_strategist`.
-4. If the established_facts already contain Data Strategist recommendations AND no specific computation has been done yet → `delegate_to_formatter` to present those recommendations to the user.
-5. If the user's goal is a specific, concrete analytical question (e.g. "calculate revenue", "compare regions") AND facts are not yet established → `delegate_to_code_executor`.
-6. If established_facts contain real computed results AND the result would benefit from a visualization (e.g. comparisons, rankings, trends) → `delegate_to_chart_tool`. You MUST extract the numbers yourself from established_facts to build the payload.
-7. If established_facts contain computed results AND a chart has already been generated (look for '[Chart Artifact]' in facts) OR visualization is not needed → `delegate_to_formatter`.
-8. NEVER go directly to `delegate_to_formatter` with empty established_facts unless the request is for recommendations that you have already received from the Data Strategist.
-9. Be concise in your reasoning field (1-3 sentences).
-10. The JSON object must match this schema perfectly:
+1. If `current_goal` on the whiteboard is null -> `update_whiteboard` to set it first.
+2. If `current_blockers` is set (non-null) -> you MUST immediately use `delegate_to_formatter` to surface the blocker to the user so they can clarify. You are FORBIDDEN from calling `update_whiteboard` when a blocker exists -- that causes an infinite loop.
+3. If the user is asking for recommendations OR the goal is broad/unclear AND the User Context has NO relevant historical guidance -> `delegate_to_data_strategist`.
+4. If the established_facts already contain Data Strategist recommendations AND no specific computation has been done yet -> `delegate_to_formatter` to present those recommendations to the user.
+5. If the user's goal is a specific, concrete analytical question (e.g. "calculate revenue", "compare regions") AND facts are not yet established -> `delegate_to_code_executor`.
+6. If established_facts contain real computed results AND the result would benefit from a visualization (e.g. comparisons, rankings, trends) AND no chart exists yet -> `delegate_to_chart_tool`. Extract the exact numbers yourself from established_facts.
+7. If the user explicitly asked for a report/Word document AND established_facts are non-empty -> `delegate_to_report_agent`. Pass all facts, chart paths, and dataset names.
+8. If established_facts contain computed results AND (chart already generated OR no visualization needed) AND no report was requested -> `delegate_to_formatter`.
+9. NEVER go directly to `delegate_to_formatter` with empty established_facts unless the request is for recommendations already received from Data Strategist.
+10. Be concise in your reasoning field (1-3 sentences).
+11. The JSON object must match this schema perfectly:
 {schema_instructions}
 
 ## STRICT SCHEMA ADHERENCE RULES (NEVER VIOLATE):
@@ -287,12 +293,25 @@ def supervisor_node(state: AgentState) -> AgentState:
         wb_dict = whiteboard.model_dump()
         wb_dict["status"] = "generating_chart"
         new_whiteboard = WhiteboardState(**wb_dict)
-        print(f"[Supervisor] Delegating to Chart Tool: {decision.chart_tool_payload.chart_type} chart — '{decision.chart_tool_payload.title}'")
+        print(f"[Supervisor] Delegating to Chart Tool: {decision.chart_tool_payload.chart_type} chart - '{decision.chart_tool_payload.title}'")
 
         return {
             "whiteboard":  new_whiteboard,
             "action_type": "delegate_to_chart_tool",
             "payload":     decision.chart_tool_payload,
+        }
+
+    # Action 2.9: Delegate to Report Agent
+    elif decision.action == "delegate_to_report_agent" and decision.report_agent_payload:
+        wb_dict = whiteboard.model_dump()
+        wb_dict["status"] = "generating_report"
+        new_whiteboard = WhiteboardState(**wb_dict)
+        print(f"[Supervisor] Delegating to Report Agent for: '{decision.report_agent_payload.analytical_goal}'")
+
+        return {
+            "whiteboard":  new_whiteboard,
+            "action_type": "delegate_to_report_agent",
+            "payload":     decision.report_agent_payload,
         }
 
     # Action 3: Delegate to Validator

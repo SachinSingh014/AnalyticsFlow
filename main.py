@@ -2,6 +2,10 @@ import os
 import sys
 from dotenv import load_dotenv
 
+# Force UTF-8 encoding for Windows terminals to prevent 'charmap' crashes
+if sys.stdout.encoding != 'utf-8':
+    sys.stdout.reconfigure(encoding='utf-8')
+
 # LangGraph imports
 from langgraph.graph import StateGraph, START, END
 

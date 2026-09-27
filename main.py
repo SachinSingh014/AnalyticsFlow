@@ -21,6 +21,7 @@ from src.agents.report_agent import report_agent_node
 from src.agents.memory_manager import memory_manager_node
 from src.agents.validation import validation_node
 from src.agents.response_formatter import formatter_node
+from src.agents.semantic_retriever import semantic_retriever_node
 from src.core.middleware import start_trace, set_root_span, set_session_id
 from src.memory.checkpointer import load_whiteboard
 from src.memory.sliding_window import push_message
@@ -53,6 +54,8 @@ def route_supervisor(state: AgentState) -> str:
         return "data_strategist"
     elif action == "delegate_to_code_executor":
         return "code_executor"
+    elif action == "delegate_to_semantic_retriever":
+        return "semantic_retriever"
     elif action == "delegate_to_chart_tool":
         return "chart_tool"
     elif action == "delegate_to_report_agent":
@@ -93,8 +96,9 @@ def build_graph():
     workflow.add_node("code_executor",     code_executor_node)
     workflow.add_node("chart_tool",        chart_node)
     workflow.add_node("report_agent",      report_agent_node)
-    workflow.add_node("validator",         validation_node)
-    workflow.add_node("formatter",         formatter_node)
+    workflow.add_node("validator",          validation_node)
+    workflow.add_node("formatter",          formatter_node)
+    workflow.add_node("semantic_retriever", semantic_retriever_node)
 
     # Entry point
     workflow.add_edge(START, "interaction")
@@ -119,8 +123,9 @@ def build_graph():
             "supervisor":       "supervisor",
             "memory_manager":   "memory_manager",
             "data_strategist":  "data_strategist",
-            "code_executor":    "code_executor",
-            "chart_tool":       "chart_tool",
+            "code_executor":       "code_executor",
+            "semantic_retriever":  "semantic_retriever",
+            "chart_tool":          "chart_tool",
             "report_agent":     "report_agent",
             "validator":        "validator",
             "formatter":        "formatter",
@@ -145,6 +150,13 @@ def build_graph():
     # Code Executor → back to Supervisor
     workflow.add_conditional_edges(
         "code_executor",
+        route_child_agent,
+        {"supervisor": "supervisor"}
+    )
+
+    # Semantic Retriever → back to Supervisor
+    workflow.add_conditional_edges(
+        "semantic_retriever",
         route_child_agent,
         {"supervisor": "supervisor"}
     )

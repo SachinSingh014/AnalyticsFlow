@@ -59,16 +59,22 @@ def get_mongo_db() -> Database:
 # ─────────────────────────────────────────────────────────────────────────────
 
 DEFAULT_REGISTRY = [
-    {"alias": "hackathon data",  "filename": "ai_hackathon_metrics.csv"},
-    {"alias": "metrics",         "filename": "ai_hackathon_metrics.csv"},
-    {"alias": "hackathon",       "filename": "ai_hackathon_metrics.csv"},
-    {"alias": "ai metrics",      "filename": "ai_hackathon_metrics.csv"},
-    {"alias": "sales data",      "filename": "q3_sales_data.xlsx"},
-    {"alias": "q3 sales",        "filename": "q3_sales_data.xlsx"},
-    {"alias": "sales",           "filename": "q3_sales_data.xlsx"},
-    {"alias": "design doc",      "filename": "system_design_doc.pdf"},
-    {"alias": "system design",   "filename": "system_design_doc.pdf"},
-    {"alias": "design document", "filename": "system_design_doc.pdf"},
+    {"alias": "hackathon data",      "filename": "ai_hackathon_metrics.csv"},
+    {"alias": "metrics",             "filename": "ai_hackathon_metrics.csv"},
+    {"alias": "hackathon",           "filename": "ai_hackathon_metrics.csv"},
+    {"alias": "ai metrics",          "filename": "ai_hackathon_metrics.csv"},
+    {"alias": "hackathon metrics",   "filename": "ai_hackathon_metrics.csv"},
+    {"alias": "ai hackathon",        "filename": "ai_hackathon_metrics.csv"},
+    {"alias": "sales data",          "filename": "q3_sales_data.xlsx"},
+    {"alias": "q3 sales",            "filename": "q3_sales_data.xlsx"},
+    {"alias": "sales",               "filename": "q3_sales_data.xlsx"},
+    {"alias": "q3 sales data",       "filename": "q3_sales_data.xlsx"},
+    {"alias": "design doc",          "filename": "system_design_doc.pdf"},
+    {"alias": "system design",       "filename": "system_design_doc.pdf"},
+    {"alias": "design document",     "filename": "system_design_doc.pdf"},
+    {"alias": "system design doc",   "filename": "system_design_doc.pdf"},
+    {"alias": "system design document", "filename": "system_design_doc.pdf"},
+    {"alias": "system doc",          "filename": "system_design_doc.pdf"},
 ]
 
 

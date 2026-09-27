@@ -78,6 +78,20 @@ def context_hydrator_node(state: AgentState) -> AgentState:
             print(f"[ContextHydrator] '{concept}' → '{filename}' (registry alias match)")
             continue
 
+        # ── Priority 1b: Partial alias substring match ────────────────────────
+        # Handles cases like "system design document" matching alias "system design"
+        partial_alias_matches: dict[str, str] = {}  # filename → matched_alias
+        for alias, fname in registry.items():
+            if alias in concept_lower or concept_lower in alias:
+                partial_alias_matches[fname] = alias
+
+        if len(partial_alias_matches) == 1:
+            filename = list(partial_alias_matches.keys())[0]
+            matched_alias = list(partial_alias_matches.values())[0]
+            resolved_datasets.add(filename)
+            print(f"[ContextHydrator] '{concept}' → '{filename}' (partial alias match: '{matched_alias}')")
+            continue
+
         # ── Priority 2 & 3: Column name lookup in Inverted Index ──────────────
         matching_datasets = inverted_index.get(concept_lower, [])
 

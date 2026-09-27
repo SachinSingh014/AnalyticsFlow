@@ -287,6 +287,63 @@ class ReportAgentToSupervisorPayload(BaseModel):
     error: Optional[str] = Field(default=None, description="Error description if status is 'error'.")
 
 
+# ---------------------------------------------------------
+# Semantic Retriever Envelopes
+# ---------------------------------------------------------
+
+class SupervisorToSemanticRetrieverPayload(BaseModel):
+    """Supervisor delegates a qualitative text retrieval task to the Semantic Retriever.
+    The Retriever is the sole agent that queries the RAG (Qdrant) system.
+    Context is strictly sandboxed: only the search goal and dataset_id are provided.
+    """
+    analytical_goal: str = Field(
+        description="The qualitative question to answer from unstructured text (e.g., 'What are the main themes in the document?')."
+    )
+    dataset_id: str = Field(
+        description="The exact dataset_id (e.g., 'dataset_d00426b3') to scope the Qdrant search. The Retriever MUST NOT search outside this scope."
+    )
+    dataset_filename: str = Field(
+        description="Human-readable filename for citation purposes (e.g., 'system_design_doc.pdf')."
+    )
+    top_k: int = Field(
+        default=5,
+        description="Number of top chunks to retrieve from the vector store per query. Default is 5."
+    )
+
+
+class EvidenceItem(BaseModel):
+    """A single piece of source evidence that supports a finding."""
+    file: str = Field(description="Filename of the source document.")
+    page_or_row: str = Field(description="Page number, sheet name, or row number where the evidence was found.")
+    excerpt: str = Field(description="The exact text excerpt from the retrieved chunk.")
+
+
+class SemanticFinding(BaseModel):
+    """A single qualitative conclusion synthesized from retrieved evidence."""
+    finding: str = Field(description="The synthesized qualitative conclusion.")
+    evidence: List[EvidenceItem] = Field(description="The source chunks that support this finding.")
+
+
+class SemanticRetrieverToSupervisorPayload(BaseModel):
+    """Typed return envelope from the Semantic Retriever back to the Supervisor."""
+    status: Literal["success", "no_relevant_evidence", "failure"] = Field(
+        description="'success' if relevant chunks were found and synthesized. 'no_relevant_evidence' if retrieval returned nothing useful. 'failure' on system error."
+    )
+    analytical_goal: str = Field(description="The original qualitative goal that was attempted.")
+    findings: List[SemanticFinding] = Field(
+        default_factory=list,
+        description="Structured list of qualitative findings, each grounded in specific evidence."
+    )
+    retrieval_metadata: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Optional metadata about the retrieval run (e.g., chunks_retrieved, queries_used)."
+    )
+    error_details: Optional[str] = Field(
+        default=None,
+        description="Error description if status is 'failure'."
+    )
+
+
 class SupervisorToDataStrategistPayload(BaseModel):
     """Supervisor asks the Data Strategist to evaluate available datasets and recommend analyses."""
     user_goal: str = Field(description="The user's original analytical intent or question (may be broad or recommendation-seeking).")
@@ -357,6 +414,7 @@ class SupervisorDecision(BaseModel):
         "update_whiteboard",
         "delegate_to_code_executor",
         "delegate_to_data_strategist",
+        "delegate_to_semantic_retriever",
         "delegate_to_chart_tool",
         "delegate_to_report_agent",
         "delegate_to_memory_manager",
@@ -389,6 +447,10 @@ class SupervisorDecision(BaseModel):
     memory_manager_payload: Optional[SupervisorToMemoryManagerPayload] = Field(
         default=None,
         description="Populate ONLY if action is 'delegate_to_memory_manager'. Supply the raw candidate instruction verbatim from the user."
+    )
+    semantic_retriever_payload: Optional[SupervisorToSemanticRetrieverPayload] = Field(
+        default=None,
+        description="Populate ONLY if action is 'delegate_to_semantic_retriever'. Provide the qualitative goal and the exact dataset_id to search within."
     )
     validator_payload: Optional[SupervisorToValidatorPayload] = Field(
         default=None,

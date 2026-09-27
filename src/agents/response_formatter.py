@@ -43,8 +43,9 @@ def formatter_node(state: AgentState) -> AgentState:
         
     # Initialize the Groq model
     llm = ChatGroq(
-        model="openai/gpt-oss-20b", 
+        model="qwen/qwen3.8-27b", 
         temperature=0.7, # A bit of temperature for natural language formulation
+        max_tokens=800,
         api_key=os.environ.get("GROQ_API_KEY_FORMATTER"),
     )
     

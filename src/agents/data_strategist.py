@@ -209,8 +209,9 @@ def data_strategist_node(state: AgentState) -> AgentState:
     # STEP 1 — Research Phase (tool-enabled, no JSON mode)
     # ─────────────────────────────────────────────────────────────────────────
     research_llm = ChatGroq(
-        model="openai/gpt-oss-20b",
+        model="qwen/qwen3.8-27b",
         temperature=0.0,
+        max_tokens=800,
         api_key=os.environ.get("GROQ_API_KEY_DATA_STRATEGIST"),
     ).bind_tools(_tools)
 
@@ -272,8 +273,9 @@ def data_strategist_node(state: AgentState) -> AgentState:
     format_instruction = FORMAT_INSTRUCTION_TEMPLATE.format(schema_instructions=schema_str)
 
     format_llm = ChatGroq(
-        model="openai/gpt-oss-20b",
+        model="qwen/qwen3.8-27b",
         temperature=0.0,
+        max_tokens=800,
         api_key=os.environ.get("GROQ_API_KEY_DATA_STRATEGIST"),
     )
 

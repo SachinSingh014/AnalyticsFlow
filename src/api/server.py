@@ -144,11 +144,9 @@ def chat_endpoint(req: ChatRequest):
                 "response": final_answer,
                 "whiteboard": final_whiteboard.model_dump()
             }
-            import json
             yield f"event: result\ndata: {json.dumps(result_payload)}\n\n"
             
         except Exception as e:
-            import json
             yield f"event: error\ndata: {json.dumps({'detail': str(e)})}\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")

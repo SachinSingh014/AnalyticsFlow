@@ -29,6 +29,7 @@ from src.schemas.envelopes import (
 )
 from src.core.middleware import capture_event
 from src.memory.global_store import fetch_global_memory, format_for_prompt as format_memory
+from src.memory.rolling_summary import fetch_summary, format_for_prompt as format_chat_memory
 from src.memory.checkpointer import save_whiteboard
 from src.core.metadata_loader import load_dataset_metadata, format_metadata_for_prompt
 
@@ -89,8 +90,11 @@ Detected Constraints: {constraints}
 ## Current Status:
 {status}
 
-## User Context (from Global Memory):
+## User Context (from Global Memory — preferences across all sessions):
 {user_context}
+
+## Chat Memory (compressed history of THIS session — what has been discussed so far):
+{chat_memory_context}
 
 ## Decision Rules (follow in order every turn):
 0. [HIGHEST PRIORITY] MEMORY MANAGER TRIGGER — If the user's original_prompt is expressing a
@@ -237,8 +241,12 @@ def supervisor_node(state: AgentState) -> AgentState:
 
     # --- Fetch Global Memory (MongoDB) ---
     # Hardcoded to the demo user for V1; will be replaced by session-based user_id later
-    raw_memory   = fetch_global_memory("user_sachin_7749")
-    user_context = format_memory(raw_memory)
+    raw_memory        = fetch_global_memory("user_sachin_7749")
+    user_context      = format_memory(raw_memory)
+
+    # --- Fetch Rolling Summary / Chat Memory (Layer 2) ---
+    chat_memory_doc   = fetch_summary(session_id)
+    chat_memory_context = format_chat_memory(chat_memory_doc)
 
     # --- Build the LLM with structured output ---
     # with_structured_output enforces the full SupervisorDecision schema at the
@@ -263,6 +271,7 @@ def supervisor_node(state: AgentState) -> AgentState:
             established_facts   = json.dumps(established_facts),
             status              = whiteboard.status,
             user_context        = user_context,
+            chat_memory_context = chat_memory_context,
             schema_instructions = schema_str,
         )),
         HumanMessage(content="Make your decision now."),

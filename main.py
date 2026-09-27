@@ -273,9 +273,9 @@ def main():
                     final_answer = result_state.get("final_response", "No response generated.")
                     print("Agent:", final_answer)
 
-                    # Persist this turn to the sliding window
-                    push_message(session_id, "user",      user_input)
-                    push_message(session_id, "assistant", final_answer, agent="ResponseFormatter")
+                    # Persist this turn to the sliding window (triggers Layer 2 rolling summary if window is full)
+                    push_message(session_id, "user",      user_input,   user_id=state["user_id"])
+                    push_message(session_id, "assistant", final_answer, agent="ResponseFormatter", user_id=state["user_id"])
 
                 except Exception as e:
                     print(f"An error occurred during graph execution: {e}")

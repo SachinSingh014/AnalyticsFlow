@@ -8,3 +8,4 @@
 - [ ] Connect Data Strategist to the SQLite Metadata Database instead of mocked JSON data.
 - [ ] Implement Semantic Retriever Agent to utilize the new RAG ingestion layer.
 - [ ] Implement Code Executor Agent (Pandas/DuckDB).
+- [ ] **Web Search local-mode toggle:** Add logic to detect when the system mode is fully local, automatically disable the web search tool, and gracefully bypass it (to be implemented later).

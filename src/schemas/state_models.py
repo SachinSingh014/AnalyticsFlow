@@ -58,6 +58,9 @@ class AgentState(TypedDict):
     # Unique identifier for this chat session (used to key Redis state)
     session_id: str
 
+    # Unique identifier for the user (used for MongoDB Global Memory)
+    user_id: str
+
     # The user's original input
     user_original_prompt: str
 

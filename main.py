@@ -245,6 +245,7 @@ def main():
                 # Build graph state for this turn
                 turn_state: AgentState = {
                     "session_id":           session_id,
+                    "user_id":              "user_sachin_7749",
                     "user_original_prompt": user_input,
                     "action_type":          None,
                     "payload":              None,

@@ -52,11 +52,13 @@ class ChatRequest(BaseModel):
     message: str
     session_id: Optional[str] = None  # If None, a new session is created
 
+from fastapi.responses import StreamingResponse
+
 @app.post("/api/chat")
 def chat_endpoint(req: ChatRequest):
     """
     Primary chat endpoint. Sends a user message into the LangGraph state machine,
-    saves the history, and returns the AI's response.
+    saves the history, and streams the status and AI's response via SSE.
     """
     global graph_app
     if not graph_app:
@@ -66,44 +68,79 @@ def chat_endpoint(req: ChatRequest):
     if not session_id:
         session_id = f"sess_{uuid.uuid4().hex[:12]}"
         
-    # 1. Initialize Tracing & Middleware Context
-    set_session_id(session_id)
-    trace_id = start_trace()
-    set_root_span(f"span_root_{trace_id[-8:]}")
-    
-    # 2. Reload Whiteboard
-    existing_whiteboard = load_whiteboard(session_id)
-    whiteboard = existing_whiteboard or WhiteboardState()
-    
-    # 3. Build Graph State
-    turn_state: AgentState = {
-        "session_id": session_id,
-        "user_id": req.user_id,
-        "user_original_prompt": req.message,
-        "action_type": None,
-        "payload": None,
-        "whiteboard": whiteboard,
-        "final_response": None,
-    }
-    
-    try:
-        # 4. Invoke LangGraph
-        result_state = graph_app.invoke(turn_state, config={"recursion_limit": 20})
-        final_answer = result_state.get("final_response", "No response generated.")
+    def event_stream():
+        # 1. Initialize Tracing & Middleware Context
+        set_session_id(session_id)
+        trace_id = start_trace()
+        set_root_span(f"span_root_{trace_id[-8:]}")
         
-        # 5. Persist Chat History and Sliding Window
-        push_message(session_id, "user", req.message, user_id=req.user_id)
-        push_message(session_id, "assistant", final_answer, agent="ResponseFormatter", user_id=req.user_id)
-        save_message(session_id, req.user_id, "user", req.message)
-        save_message(session_id, req.user_id, "assistant", final_answer)
+        # 2. Reload Whiteboard
+        existing_whiteboard = load_whiteboard(session_id)
+        whiteboard = existing_whiteboard or WhiteboardState()
         
-        return {
+        # 3. Build Graph State
+        turn_state: AgentState = {
             "session_id": session_id,
-            "response": final_answer,
-            "whiteboard": result_state["whiteboard"].model_dump()
+            "user_id": req.user_id,
+            "user_original_prompt": req.message,
+            "action_type": None,
+            "payload": None,
+            "whiteboard": whiteboard,
+            "final_response": None,
         }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        
+        try:
+            # 4. Invoke LangGraph with stream
+            final_state = None
+            status_map = {
+                "interaction": "Understanding request...",
+                "context_hydrator": "Hydrating context...",
+                "supervisor": "Supervisor orchestrating...",
+                "code_executor": "Code Executor analyzing data...",
+                "data_strategist": "Analyzing strategy...",
+                "chart_tool": "Generating visualization...",
+                "report_agent": "Drafting report...",
+                "semantic_retriever": "Searching documents...",
+                "memory_manager": "Updating long-term memory...",
+                "validator": "Validating results...",
+                "formatter": "Formatting response..."
+            }
+            
+            for output in graph_app.stream(turn_state, config={"recursion_limit": 20}):
+                # output is a dict with node name as key
+                for node_name, state_update in output.items():
+                    if node_name in status_map:
+                        status_str = status_map[node_name]
+                        yield f"event: status\ndata: {status_str}\n\n"
+                    # Keep track of the latest state to get final_response
+                    final_state = state_update
+            
+            # Use the state from the final node
+            if final_state is None:
+                final_state = turn_state
+                
+            final_answer = final_state.get("final_response", "No response generated.")
+            final_whiteboard = final_state.get("whiteboard") or whiteboard
+            
+            # 5. Persist Chat History and Sliding Window
+            push_message(session_id, "user", req.message, user_id=req.user_id)
+            push_message(session_id, "assistant", final_answer, agent="ResponseFormatter", user_id=req.user_id)
+            save_message(session_id, req.user_id, "user", req.message)
+            save_message(session_id, req.user_id, "assistant", final_answer)
+            
+            result_payload = {
+                "session_id": session_id,
+                "response": final_answer,
+                "whiteboard": final_whiteboard.model_dump()
+            }
+            import json
+            yield f"event: result\ndata: {json.dumps(result_payload)}\n\n"
+            
+        except Exception as e:
+            import json
+            yield f"event: error\ndata: {json.dumps({'detail': str(e)})}\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 @app.get("/api/chat/sessions/{user_id}")
 def get_user_chat_sessions(user_id: str):

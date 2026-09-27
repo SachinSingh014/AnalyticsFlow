@@ -32,6 +32,7 @@ const Workspace = () => {
   const [isContextOpen, setIsContextOpen] = useState(true);
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadingStatus, setLoadingStatus] = useState<string>("");
   const [sessionId, setSessionId] = useState<string | null>(routeSessionId || null);
   const [whiteboard, setWhiteboard] = useState<any>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -42,7 +43,7 @@ const Workspace = () => {
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages, isLoading]);
+  }, [messages, isLoading, loadingStatus]);
 
   // Fetch history when URL parameter changes
   useEffect(() => {
@@ -75,6 +76,7 @@ const Workspace = () => {
     const newMessage: Message = { role: 'user', content: text };
     setMessages(prev => [...prev, newMessage]);
     setIsLoading(true);
+    setLoadingStatus("Connecting to agent...");
 
     try {
       const res = await fetch('http://localhost:8000/api/chat', {
@@ -87,23 +89,57 @@ const Workspace = () => {
         })
       });
       
-      const data = await res.json();
+      if (!res.body) throw new Error("ReadableStream not supported in this browser.");
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8");
       
-      // If a new session was created, update URL without reloading
-      if (data.session_id && !sessionId) {
-        setSessionId(data.session_id);
-        navigate(`/workspace/${data.session_id}`, { replace: true });
-      }
-      if (data.whiteboard) {
-        setWhiteboard(data.whiteboard);
-      }
+      let done = false;
+      let buffer = "";
       
-      setMessages(prev => [...prev, { role: 'assistant', content: data.response }]);
+      while (!done) {
+        const { value, done: readerDone } = await reader.read();
+        done = readerDone;
+        if (value) {
+          buffer += decoder.decode(value, { stream: true });
+          const parts = buffer.split("\n\n");
+          buffer = parts.pop() || "";
+          
+          for (const part of parts) {
+            const lines = part.split("\n");
+            let eventType = "message";
+            let dataStr = "";
+            for (const line of lines) {
+              if (line.startsWith("event: ")) eventType = line.substring(7).trim();
+              else if (line.startsWith("event:")) eventType = line.substring(6).trim();
+              else if (line.startsWith("data: ")) dataStr = line.substring(6).trim();
+              else if (line.startsWith("data:")) dataStr = line.substring(5).trim();
+            }
+            if (eventType === "status") {
+              setLoadingStatus(dataStr);
+            } else if (eventType === "result") {
+              const data = JSON.parse(dataStr);
+              if (data.session_id && !sessionId) {
+                setSessionId(data.session_id);
+                navigate(`/workspace/${data.session_id}`, { replace: true });
+              }
+              if (data.whiteboard) {
+                setWhiteboard(data.whiteboard);
+              }
+              setMessages(prev => [...prev, { role: 'assistant', content: data.response }]);
+            } else if (eventType === "error") {
+              console.error(dataStr);
+              setMessages(prev => [...prev, { role: 'assistant', content: `Error: ${JSON.parse(dataStr).detail}` }]);
+            }
+          }
+        }
+      }
     } catch (err) {
       console.error(err);
       setMessages(prev => [...prev, { role: 'assistant', content: "Error connecting to backend API." }]);
     } finally {
       setIsLoading(false);
+      setLoadingStatus("");
     }
   };
 
@@ -208,12 +244,13 @@ const Workspace = () => {
 
               {isLoading && (
                 <div className="w-full">
-                  <div className="max-w-[120px] rounded-2xl p-4 bg-surface-container-low border border-outline-variant/50 shadow-xs flex items-center justify-center">
+                  <div className="w-max rounded-2xl px-4 py-3 bg-surface-container-low border border-outline-variant/50 shadow-xs flex items-center gap-3">
                     <div className="flex gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-primary animate-bounce"></span>
-                      <span className="w-2 h-2 rounded-full bg-primary animate-bounce" style={{ animationDelay: '0.1s' }}></span>
-                      <span className="w-2 h-2 rounded-full bg-primary animate-bounce" style={{ animationDelay: '0.2s' }}></span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
                     </div>
+                    <span className="text-xs font-medium text-on-surface-variant">
+                      {loadingStatus || "Initializing..."}
+                    </span>
                   </div>
                 </div>
               )}

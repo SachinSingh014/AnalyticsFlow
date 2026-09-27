@@ -1,40 +1,37 @@
 """
 src/memory/sliding_window.py
 
-Reads and writes the recent message sliding window from Redis (Layer 1).
-
-The window is a Redis List. New messages are RPUSH-ed; old ones are
-evicted by LPOP when the list exceeds the max size.
+Reads and writes the recent message sliding window from MongoDB (Layer 1).
+(Swapped from Redis to MongoDB for environments where Redis is unavailable)
 
 Key schema:
-    session:{session_id}:sliding_window  (Redis List, TTL = 24h)
+    collection: sliding_window
+    document: { session_id: "...", messages: [ {...}, {...} ] }
 """
 
 from __future__ import annotations
 import json
 import datetime
-from src.core.connections import get_redis
+from src.core.connections import get_mongo_db
 from src.core.middleware import capture_event
 
 _MAX_WINDOW  = 6       # Maximum number of messages to keep in RAM
-_TTL_SECONDS = 86400   # 24 hours
-
-
-def _key(session_id: str) -> str:
-    return f"session:{session_id}:sliding_window"
-
 
 @capture_event(agent_name="SlidingWindow", action_type="MEMORY_READ")
 def fetch_recent_messages(session_id: str, limit: int = _MAX_WINDOW) -> list[dict]:
     """
     Return the most recent `limit` messages for the session.
-    Returns an empty list if the key does not exist or Redis is unavailable.
+    Returns an empty list if the document does not exist.
     """
     try:
-        r = get_redis()
-        # LRANGE returns list from head (oldest) to tail (newest)
-        raw_messages = r.lrange(_key(session_id), -limit, -1)
-        return [json.loads(m) for m in raw_messages]
+        db = get_mongo_db()
+        doc = db["sliding_window"].find_one({"session_id": session_id}, {"_id": 0, "messages": 1})
+        if not doc or "messages" not in doc:
+            return []
+        
+        # Return only the last `limit` messages
+        messages = doc["messages"][-limit:]
+        return messages
     except Exception as e:
         print(f"[SlidingWindow] Warning: could not fetch messages for '{session_id}': {e}")
         return []
@@ -47,8 +44,7 @@ def push_message(session_id: str, role: str, content: str, agent: str | None = N
     Called after each agent turn completes.
     """
     try:
-        r     = get_redis()
-        key   = _key(session_id)
+        db = get_mongo_db()
         entry = {
             "role":      role,
             "content":   content,
@@ -57,14 +53,19 @@ def push_message(session_id: str, role: str, content: str, agent: str | None = N
         if agent:
             entry["agent"] = agent
 
-        r.rpush(key, json.dumps(entry))
-
-        # Evict oldest message if over the cap
-        length = r.llen(key)
-        if length > _MAX_WINDOW:
-            r.lpop(key)
-
-        r.expire(key, _TTL_SECONDS)
+        # Use $push with $slice to keep only the last _MAX_WINDOW elements
+        db["sliding_window"].update_one(
+            {"session_id": session_id},
+            {
+                "$push": {
+                    "messages": {
+                        "$each": [entry],
+                        "$slice": -_MAX_WINDOW
+                    }
+                }
+            },
+            upsert=True
+        )
 
     except Exception as e:
         print(f"[SlidingWindow] Warning: could not push message for '{session_id}': {e}")

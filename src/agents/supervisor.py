@@ -1,3 +1,4 @@
+from src.core.config import get_agent_config
 """
 src/agents/supervisor.py
 
@@ -260,9 +261,11 @@ def supervisor_node(state: AgentState) -> AgentState:
     # with_structured_output enforces the full SupervisorDecision schema at the
     # API level so the model cannot output conversational prose instead of JSON.
     llm = ChatGroq(
-        model="openai/gpt-oss-120b",
-        temperature=0.0,
-        max_tokens=2500,
+        model=get_agent_config("supervisor")["model"],
+        temperature=get_agent_config("supervisor")["temperature"],
+        max_tokens=get_agent_config("supervisor")["max_tokens"],
+        
+        
         api_key=os.environ.get("GROQ_API_KEY_SUPERVISOR"),
     ).with_structured_output(SupervisorDecision, method="json_mode")
 

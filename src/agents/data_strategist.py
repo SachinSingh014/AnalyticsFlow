@@ -1,3 +1,4 @@
+from src.core.config import get_agent_config
 """
 src/agents/data_strategist.py
 
@@ -209,9 +210,11 @@ def data_strategist_node(state: AgentState) -> AgentState:
     # STEP 1 — Research Phase (tool-enabled, no JSON mode)
     # ─────────────────────────────────────────────────────────────────────────
     research_llm = ChatGroq(
-        model="qwen/qwen3.8-27b",
-        temperature=0.0,
-        max_tokens=800,
+        model=get_agent_config("data_strategist")["model"],
+        temperature=get_agent_config("data_strategist")["temperature"],
+        max_tokens=get_agent_config("data_strategist")["max_tokens"],
+        
+        
         api_key=os.environ.get("GROQ_API_KEY_DATA_STRATEGIST"),
     ).bind_tools(_tools)
 
@@ -273,9 +276,11 @@ def data_strategist_node(state: AgentState) -> AgentState:
     format_instruction = FORMAT_INSTRUCTION_TEMPLATE.format(schema_instructions=schema_str)
 
     format_llm = ChatGroq(
-        model="qwen/qwen3.8-27b",
-        temperature=0.0,
-        max_tokens=800,
+        model=get_agent_config("data_strategist")["model"],
+        temperature=get_agent_config("data_strategist")["temperature"],
+        max_tokens=get_agent_config("data_strategist")["max_tokens"],
+        
+        
         api_key=os.environ.get("GROQ_API_KEY_DATA_STRATEGIST"),
     )
 

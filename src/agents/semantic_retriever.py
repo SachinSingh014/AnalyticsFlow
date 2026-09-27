@@ -1,3 +1,4 @@
+from src.core.config import get_agent_config
 """
 src/agents/semantic_retriever.py
 
@@ -293,8 +294,11 @@ def semantic_retriever_node(state: AgentState) -> AgentState:
 
     try:
         llm = ChatGroq(
-            model="openai/gpt-oss-120b",
-            temperature=0.0,
+            model=get_agent_config("semantic_retriever")["model"],
+        temperature=get_agent_config("semantic_retriever")["temperature"],
+        max_tokens=get_agent_config("semantic_retriever")["max_tokens"],
+        
+        
             api_key=os.environ.get("GROQ_API_KEY_SUPERVISOR"),
         )
         ai_response = llm.invoke(synthesis_messages)

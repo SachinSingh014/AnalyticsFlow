@@ -1,3 +1,4 @@
+from src.core.config import get_agent_config
 # -*- coding: utf-8 -*-
 """
 src/agents/memory_manager.py
@@ -165,8 +166,11 @@ def memory_manager_node(state: AgentState) -> AgentState:
 
     # ── Build LLM call ────────────────────────────────────────────────────────
     llm = ChatGroq(
-        model="openai/gpt-oss-20b",
-        temperature=0.1,   # Very low — deterministic categorisation
+        model=get_agent_config("memory_manager")["model"],
+        temperature=get_agent_config("memory_manager")["temperature"],
+        max_tokens=get_agent_config("memory_manager")["max_tokens"],
+        
+        
         api_key=os.environ.get("GROQ_API_KEY_FORMATTER"),
     )
 

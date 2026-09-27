@@ -1,3 +1,4 @@
+from src.core.config import get_agent_config
 """
 src/agents/code_executor.py
 
@@ -106,9 +107,11 @@ def _sanitize_code(raw: str) -> str:
 
 def _build_llm():
     return ChatGroq(
-        model="openai/gpt-oss-120b",
-        temperature=0.0,
-        max_tokens=1500,
+        model=get_agent_config("code_executor")["model"],
+        temperature=get_agent_config("code_executor")["temperature"],
+        max_tokens=get_agent_config("code_executor")["max_tokens"],
+        
+        
         api_key=os.environ.get("GROQ_API_KEY_CODE_EXECUTOR"),
     )
 

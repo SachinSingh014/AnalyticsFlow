@@ -1,8 +1,33 @@
-import React from 'react';
-import { NavLink } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { NavLink, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
 
+interface Session {
+  session_id: string;
+  last_active: string;
+  preview: string;
+}
+
 const Sidebar = () => {
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const navigate = useNavigate();
+
+  const fetchSessions = async () => {
+    try {
+      const res = await fetch('http://localhost:8000/api/chat/sessions/user_sachin_7749');
+      if (res.ok) {
+        const data = await res.json();
+        setSessions(data.sessions || []);
+      }
+    } catch (err) {
+      console.error('Failed to fetch sessions', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchSessions();
+  }, []);
+
   return (
     <aside className="w-[260px] h-full bg-surface-container-low border-r border-outline-variant/60 flex flex-col justify-between shrink-0 select-none z-30">
       <div className="flex flex-col h-full overflow-hidden">
@@ -19,7 +44,7 @@ const Sidebar = () => {
 
         {/* Action Button */}
         <div className="p-3.5 shrink-0">
-          <button className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface hover:border-primary hover:text-primary font-label-md text-xs font-semibold shadow-xs transition-all group">
+          <button onClick={() => navigate('/workspace')} className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface hover:border-primary hover:text-primary font-label-md text-xs font-semibold shadow-xs transition-all group">
             <span className="material-symbols-outlined text-[18px] text-primary group-hover:scale-110 transition-transform">add</span>
             <span>New Chat</span>
           </button>
@@ -27,59 +52,22 @@ const Sidebar = () => {
 
         {/* Chat History Lists */}
         <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-4 custom-scrollbar">
-          {/* Today Group */}
           <div className="space-y-1">
-            <div className="px-2.5 py-1 text-[11px] font-label-sm text-on-surface-variant/80 uppercase tracking-wider font-semibold">Today</div>
+            <div className="px-2.5 py-1 text-[11px] font-label-sm text-on-surface-variant/80 uppercase tracking-wider font-semibold">Recent Sessions</div>
             <nav className="space-y-0.5">
-              <NavLink to="/workspace" end className={({ isActive }) => clsx("flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium truncate transition-colors", isActive ? "bg-surface-container-lowest border-l-[3px] border-primary shadow-xs text-on-surface" : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface")}>
-                <span className={clsx("material-symbols-outlined text-[16px] shrink-0", "text-primary")}>chat_bubble</span>
-                <span className="truncate">Q3 Revenue Analysis</span>
-              </NavLink>
-              <button className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface text-xs font-medium truncate transition-colors">
-                <span className="material-symbols-outlined text-[16px] text-outline shrink-0">forum</span>
-                <span className="truncate">Customer Churn Pipeline</span>
-              </button>
-            </nav>
-          </div>
-
-          {/* Yesterday Group */}
-          <div className="space-y-1">
-            <div className="px-2.5 py-1 text-[11px] font-label-sm text-on-surface-variant/80 uppercase tracking-wider font-semibold">Yesterday</div>
-            <nav className="space-y-0.5">
-              <button className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface text-xs font-medium truncate transition-colors">
-                <span className="material-symbols-outlined text-[16px] text-outline shrink-0">forum</span>
-                <span className="truncate">Multi-Touch Attribution</span>
-              </button>
-              <button className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface text-xs font-medium truncate transition-colors">
-                <span className="material-symbols-outlined text-[16px] text-outline shrink-0">forum</span>
-                <span className="truncate">Warehouse Ingestion Anomaly</span>
-              </button>
-            </nav>
-          </div>
-
-          {/* Previous 7 Days Group */}
-          <div className="space-y-1">
-            <div className="px-2.5 py-1 text-[11px] font-label-sm text-on-surface-variant/80 uppercase tracking-wider font-semibold">Previous 7 Days</div>
-            <nav className="space-y-0.5">
-              <button className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface text-xs font-medium truncate transition-colors">
-                <span className="material-symbols-outlined text-[16px] text-outline shrink-0">forum</span>
-                <span className="truncate">Synthetic Cohort Engine</span>
-              </button>
-              <button className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface text-xs font-medium truncate transition-colors">
-                <span className="material-symbols-outlined text-[16px] text-outline shrink-0">forum</span>
-                <span className="truncate">LTV Predictor Tuning</span>
-              </button>
-            </nav>
-          </div>
-          
-          {/* Older Group */}
-          <div className="space-y-1">
-            <div className="px-2.5 py-1 text-[11px] font-label-sm text-on-surface-variant/80 uppercase tracking-wider font-semibold">Older</div>
-            <nav className="space-y-0.5">
-              <button className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface text-xs font-medium truncate transition-colors">
-                <span className="material-symbols-outlined text-[16px] text-outline shrink-0">forum</span>
-                <span className="truncate">Global Supply Elasticity</span>
-              </button>
+              {sessions.map(session => (
+                <NavLink 
+                  key={session.session_id}
+                  to={`/workspace/${session.session_id}`} 
+                  className={({ isActive }) => clsx("flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium truncate transition-colors", isActive ? "bg-surface-container-lowest border-l-[3px] border-primary shadow-xs text-on-surface" : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface")}
+                >
+                  <span className={clsx("material-symbols-outlined text-[16px] shrink-0", "text-outline")}>chat_bubble</span>
+                  <span className="truncate">{session.preview || "Empty Session"}</span>
+                </NavLink>
+              ))}
+              {sessions.length === 0 && (
+                <div className="px-2.5 py-2 text-xs text-on-surface-variant italic">No previous sessions found.</div>
+              )}
             </nav>
           </div>
         </div>

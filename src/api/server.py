@@ -119,11 +119,14 @@ def get_user_chat_sessions(user_id: str):
 @app.get("/api/chat/{session_id}")
 def get_chat_history(session_id: str):
     """
-    Returns the complete message history for a specific chat session.
+    Returns the complete message history for a specific chat session,
+    along with its latest whiteboard state.
     """
     try:
         messages = get_session_messages(session_id)
-        return {"messages": messages}
+        existing_whiteboard = load_whiteboard(session_id)
+        wb_dict = existing_whiteboard.model_dump() if existing_whiteboard else None
+        return {"messages": messages, "whiteboard": wb_dict}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

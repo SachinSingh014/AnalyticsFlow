@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import ActiveContextPanel from '../components/context/ActiveContextPanel';
 import ChatComposer from '../components/chat/ChatComposer';
@@ -25,11 +26,41 @@ class ErrorBoundary extends React.Component<{children: React.ReactNode}, {hasErr
 }
 
 const Workspace = () => {
+  const { sessionId: routeSessionId } = useParams<{ sessionId: string }>();
+  const navigate = useNavigate();
+
   const [isContextOpen, setIsContextOpen] = useState(true);
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [sessionId, setSessionId] = useState<string | null>(routeSessionId || null);
   const [whiteboard, setWhiteboard] = useState<any>(null);
+
+  // Fetch history when URL parameter changes
+  useEffect(() => {
+    if (routeSessionId) {
+      setSessionId(routeSessionId);
+      const fetchHistory = async () => {
+        setIsLoading(true);
+        try {
+          const res = await fetch(`http://localhost:8000/api/chat/${routeSessionId}`);
+          if (res.ok) {
+            const data = await res.json();
+            setMessages(data.messages || []);
+            setWhiteboard(data.whiteboard || null);
+          }
+        } catch (e) {
+          console.error("Failed to load chat history:", e);
+        } finally {
+          setIsLoading(false);
+        }
+      };
+      fetchHistory();
+    } else {
+      setSessionId(null);
+      setMessages([]);
+      setWhiteboard(null);
+    }
+  }, [routeSessionId]);
 
   const handleSubmit = async (text: string) => {
     const newMessage: Message = { role: 'user', content: text };
@@ -48,8 +79,11 @@ const Workspace = () => {
       });
       
       const data = await res.json();
+      
+      // If a new session was created, update URL without reloading
       if (data.session_id && !sessionId) {
         setSessionId(data.session_id);
+        navigate(`/workspace/${data.session_id}`, { replace: true });
       }
       if (data.whiteboard) {
         setWhiteboard(data.whiteboard);

@@ -10,6 +10,7 @@ function App() {
         <Route path="/" element={<AppShell />}>
           <Route index element={<Workspace />} />
           <Route path="workspace" element={<Workspace />} />
+          <Route path="workspace/:sessionId" element={<Workspace />} />
           <Route path="settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

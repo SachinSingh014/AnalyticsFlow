@@ -77,13 +77,39 @@ def extract_document_metadata(file_path: str, dataset_id: str, filename: str) ->
         page_count = len(pages) if pages else 1
         word_count = len(text_content.split())
     elif ext in [".doc", ".docx"]:
+        import tempfile
         from unstructured.partition.docx import partition_docx
-        elements = partition_docx(filename=file_path)
-        for el in elements:
-            text_content += str(el) + " "
-            if type(el).__name__ == "Title":
-                key_sections.append(str(el)[:100])
-        word_count = len(text_content.split())
+        from spire.doc import Document as SpireDocument, FileFormat
+        
+        target_path = file_path
+        temp_docx_path = None
+        if ext == ".doc":
+            document = SpireDocument()
+            document.LoadFromFile(file_path)
+            temp_fd, temp_docx_path = tempfile.mkstemp(suffix='.docx')
+            os.close(temp_fd)
+            document.SaveToFile(temp_docx_path, FileFormat.Docx)
+            document.Close()
+            target_path = temp_docx_path
+
+        try:
+            elements = partition_docx(filename=target_path)
+            pages = set()
+            for el in elements:
+                # unstructured docx doesn't reliably have page_number but let's check
+                if hasattr(el, 'metadata') and hasattr(el.metadata, 'page_number') and el.metadata.page_number:
+                    pages.add(el.metadata.page_number)
+                text = str(el)
+                if "Evaluation Only. Created with Aspose.Words." in text or "Evaluation Warning: The document was created with Spire.Doc for Python." in text:
+                    continue
+                text_content += text + " "
+                if type(el).__name__ == "Title":
+                    key_sections.append(str(el)[:100])
+            page_count = len(pages) if pages else 1
+            word_count = len(text_content.split())
+        finally:
+            if temp_docx_path and os.path.exists(temp_docx_path):
+                os.remove(temp_docx_path)
     elif ext == ".txt":
         with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
             text_content = f.read()

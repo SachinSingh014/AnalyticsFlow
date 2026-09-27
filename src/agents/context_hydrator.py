@@ -69,7 +69,7 @@ def context_hydrator_node(state: AgentState) -> AgentState:
     blockers: list[str] = []
 
     for concept in extracted_concepts:
-        concept_lower = concept.lower().strip()
+        concept_lower = concept.lower().strip().replace("_", " ")
 
         # ── Priority 1: Exact alias match in MongoDB registry ─────────────────
         if concept_lower in registry:

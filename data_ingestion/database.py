@@ -33,6 +33,12 @@ class MetadataDatabase:
             )
             ''')
             
+            # Migration check: add dataset_metadata column if it doesn't exist
+            cursor.execute("PRAGMA table_info(datasets)")
+            columns = [info['name'] for info in cursor.fetchall()]
+            if 'dataset_metadata' not in columns:
+                cursor.execute("ALTER TABLE datasets ADD COLUMN dataset_metadata TEXT")
+            
             # Create documents table
             cursor.execute('''
             CREATE TABLE IF NOT EXISTS documents (
@@ -110,11 +116,6 @@ class MetadataDatabase:
                 params.append(json.dumps(rag_reference))
                 
             if dataset_metadata is not None:
-                # Add dataset_metadata column if it doesn't exist (for backward compatibility)
-                try:
-                    cursor.execute("ALTER TABLE datasets ADD COLUMN dataset_metadata TEXT")
-                except sqlite3.OperationalError:
-                    pass # Column already exists
                     
                 updates.append("dataset_metadata = ?")
                 params.append(json.dumps(dataset_metadata))

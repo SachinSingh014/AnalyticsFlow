@@ -12,6 +12,7 @@ from data_ingestion.loaders.text_loader import TextLoader
 from data_ingestion.loaders.pdf_loader import PDFLoader
 from data_ingestion.loaders.excel_loader import ExcelLoader
 from data_ingestion.loaders.csv_loader import CSVLoader
+from data_ingestion.loaders.word_loader import WordLoader
 from data_ingestion.processing.normalizer import normalize_text
 from data_ingestion.processing.chunker import get_chunker
 from data_ingestion.processing.metadata import enrich_nodes_with_metadata
@@ -27,6 +28,8 @@ def get_loader(file_path: str):
         return TextLoader(file_path)
     elif ext == ".pdf":
         return PDFLoader(file_path)
+    elif ext in [".doc", ".docx"]:
+        return WordLoader(file_path)
     elif ext in [".xls", ".xlsx"]:
         return ExcelLoader(file_path)
     elif ext == ".csv":
@@ -129,6 +132,21 @@ def ingest(file_path: str) -> Dict[str, Any]:
                     metadata_db.insert_data_object(data_obj)
                     data_objects[sheet_name] = data_obj
                 d.metadata['data_object_id'] = data_objects[sheet_name].data_object_id
+        elif file_type == 'csv':
+            # Single tabular data object for the CSV
+            obj_id = generate_id("obj")
+            data_obj = DataObjectModel(
+                data_object_id=obj_id,
+                dataset_id=dataset_id,
+                document_id=document_id,
+                object_type="table",
+                object_name=file_name,
+                source_ref=document_id,
+                status="READY"
+            )
+            metadata_db.insert_data_object(data_obj)
+            for d in documents:
+                d.metadata['data_object_id'] = obj_id
         else:
             # Single data object for whole file
             obj_id = generate_id("obj")

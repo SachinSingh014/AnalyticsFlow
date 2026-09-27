@@ -45,6 +45,12 @@ def main():
     else:
         print("  None")
         
+    print("\nDataset Metadata:")
+    if dataset.dataset_metadata:
+        print(json.dumps(dataset.dataset_metadata, indent=2))
+    else:
+        print("  None")
+        
     print("=" * 40 + "\n")
 
 if __name__ == "__main__":

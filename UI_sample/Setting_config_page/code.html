@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AnalyticsFlow - Configuration</title>
+<!-- Fonts & Icons -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:ital,wght@0,300..900;1,300..900&amp;family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&amp;family=Space+Grotesk:wght@300..700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#d95d39",
+            "primary-container": "#b84724",
+            "primary-fixed": "#ffdbd1",
+            "on-primary": "#ffffff",
+            "on-primary-fixed": "#3b0900",
+            "background": "#f6fbf5",
+            "surface": "#f6fbf5",
+            "surface-container-lowest": "#ffffff",
+            "surface-container-low": "#f0f5f0",
+            "surface-container": "#ebefea",
+            "surface-container-high": "#e5e9e4",
+            "surface-container-highest": "#dfe4df",
+            "on-surface": "#181d1a",
+            "on-surface-variant": "#58423c",
+            "outline": "#8b716a",
+            "outline-variant": "#dfc0b7",
+            "border-subtle": "#e2e7e0",
+            "tertiary": "#27683f",
+            "tertiary-fixed": "#aef2be",
+            "on-tertiary-fixed": "#00210d",
+            "secondary": "#5b5f5d",
+            "secondary-container": "#dde0dd",
+          },
+          fontFamily: {
+            "sans": ["Hanken Grotesk", "sans-serif"],
+            "headline": ["Space Grotesk", "sans-serif"],
+            "mono": ["JetBrains Mono", "monospace"],
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    @layer base {
+      html, body {
+        margin: 0;
+        padding: 0;
+        background-color: #f6fbf5;
+        color: #181d1a;
+        font-family: 'Hanken Grotesk', sans-serif;
+      }
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      vertical-align: middle;
+    }
+    .material-symbols-outlined.fill-icon {
+      font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    /* Custom clean scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #dfc0b7;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #8b716a;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#f6fbf5] text-[#181d1a] antialiased flex flex-col">
+<!-- ================= TOP HEADER BAR ================= -->
+<header class="h-16 border-b border-[#e2e7e0] bg-white/95 backdrop-blur-md sticky top-0 z-50 px-5 flex items-center justify-between shadow-[0_1px_4px_rgba(0,0,0,0.02)]">
+<!-- Brand + Breadcrumb -->
+<div class="flex items-center gap-6">
+<div class="flex items-center gap-2.5 pr-4 border-r border-[#e2e7e0]">
+<img alt="AnalyticsFlow Logo" class="h-7 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/AEtjO1WcZJOSxpd8FiB1vJIVcdu6o0NOM4fnytwArvWuRYMhTVkn-sTBJqvBGHxdSfG5zL27O_X2xjfEyiJ00RpOSSBBaPMlxnn5mK0ur9OPPTaA-99ZJY0IssJN6qn_BC1jKS7vGQdhCybB4j_GDNqrNaUQd0JUBeg7ygthMdeiuvODj1F2UnxFZUOnIA8UaiZRNd78yXyF1sp8SmTTLnhe9ZMbZ55ykbhBQLtGvmKTvZV8p9rKA40Irz21u3oB"/>
+<span class="font-headline font-semibold text-lg tracking-tight text-[#181d1a]">AnalyticsFlow</span>
+<span class="ml-1 text-[10px] font-mono font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#ffdbd1] text-[#862201] uppercase">PRO</span>
+</div>
+<!-- Breadcrumbs -->
+<div class="hidden sm:flex items-center gap-2 text-xs font-mono text-[#58423c]">
+<span class="font-sans font-medium text-sm text-[#181d1a]">Q3 Revenue Analysis</span>
+<span class="text-[#8b716a]/50">/</span>
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#f0f5f0] border border-[#e2e7e0] text-[#27683f] font-medium font-sans text-xs">
+<span class="w-1.5 h-1.5 rounded-full bg-[#27683f]"></span>
+          AnalyticsFlow Engine v2.4 Active
+        </span>
+</div>
+</div>
+<!-- Header Actions & Navigation -->
+<div class="flex items-center gap-4">
+<nav class="hidden md:flex items-center gap-1 bg-[#f0f5f0] p-1 rounded-lg border border-[#e2e7e0]/60">
+<a class="px-3 py-1 rounded text-xs font-medium text-[#58423c] hover:text-[#181d1a] hover:bg-white transition-all" href="#">Console</a>
+<a class="px-3 py-1 rounded text-xs font-medium text-[#58423c] hover:text-[#181d1a] hover:bg-white transition-all" href="#">Orchestration</a>
+<a class="px-3 py-1 rounded text-xs font-medium text-[#58423c] hover:text-[#181d1a] hover:bg-white transition-all" href="#">Data Catalog</a>
+</nav>
+<div class="h-5 w-[1px] bg-[#e2e7e0] hidden sm:block"></div>
+<!-- Quick Action Icons -->
+<div class="flex items-center gap-1">
+<button class="w-8 h-8 rounded-lg flex items-center justify-center text-[#58423c] hover:text-[#181d1a] hover:bg-[#ebefea] transition-colors" title="Share Session" type="button">
+<span class="material-symbols-outlined text-[19px]">share</span>
+</button>
+<button class="w-8 h-8 rounded-lg flex items-center justify-center text-[#58423c] hover:text-[#181d1a] hover:bg-[#ebefea] transition-colors" title="Export Artifacts" type="button">
+<span class="material-symbols-outlined text-[19px]">download</span>
+</button>
+<button class="w-8 h-8 rounded-lg flex items-center justify-center text-[#58423c] hover:text-[#181d1a] hover:bg-[#ebefea] transition-colors" title="Settings" type="button">
+<span class="material-symbols-outlined text-[19px]">settings</span>
+</button>
+</div>
+<!-- User Profile Thumbnail -->
+<div class="pl-2 border-l border-[#e2e7e0]">
+<img alt="Dr. Elena Vance" class="w-8 h-8 rounded-full object-cover ring-2 ring-[#e2e7e0] hover:ring-[#d95d39] transition-all cursor-pointer" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDq4meTmgxJGHaQoGB-M7mRaTNvWM4aTXHyS4M7D2gHPcMmG6Imj0pdavmd3ESsEAN3wm147qGXVgbHjrHwVzRPQM9QTos7sydH952zd3LeTQjlCXTvBC3_1fXL1oCNmE1BszZFSTyrcEX4Is5gP_Q_0-Xu22COkLlQ7_E8JmpIrf_Jgw_2YJwGgiFCocN78rQp645bpsoaNEcG5jfOKxWArEdY47Ozc3BBliQqSj2I4Yd2RAwQQLs4Yw"/>
+</div>
+</div>
+</header>
+<!-- ================= MAIN APP LAYOUT (3-PANEL VIEW) ================= -->
+<div class="flex-1 flex overflow-hidden">
+<!-- PANEL 1: LEFT CHAT HISTORY & PERSISTENT NAV SIDEBAR -->
+<aside class="w-[260px] shrink-0 border-r border-[#e2e7e0] bg-[#fafcf9] flex flex-col justify-between hidden md:flex">
+<div class="flex flex-col h-full overflow-hidden">
+<!-- New Chat Trigger Button -->
+<div class="p-3.5 border-b border-[#e2e7e0]/70">
+<button class="w-full py-2 px-3 rounded-lg bg-white border border-[#dfc0b7]/70 text-[#d95d39] font-mono text-xs font-semibold hover:bg-[#d95d39] hover:text-white hover:border-[#d95d39] shadow-sm transition-all flex items-center justify-center gap-1.5 group" type="button">
+<span class="material-symbols-outlined text-[18px] group-hover:rotate-90 transition-transform">add</span>
+<span>New Chat</span>
+</button>
+</div>
+<!-- Chat Logs Categories / Scrollable Area -->
+<div class="flex-1 overflow-y-auto p-3 space-y-4 text-xs">
+<!-- Today -->
+<div class="space-y-1">
+<div class="px-2 py-1 text-[10px] font-mono font-bold tracking-wider text-[#8b716a] uppercase">Today</div>
+<a class="block px-2.5 py-1.5 rounded-md text-xs font-medium text-[#181d1a] bg-[#eef3ee] border-l-2 border-[#d95d39] truncate" href="#">
+              Q3 Revenue Analysis
+            </a>
+<a class="block px-2.5 py-1.5 rounded-md text-xs text-[#58423c] hover:bg-[#eef3ee] hover:text-[#181d1a] truncate transition-colors" href="#">
+              Customer Churn Pipeline
+            </a>
+</div>
+<!-- Yesterday -->
+<div class="space-y-1">
+<div class="px-2 py-1 text-[10px] font-mono font-bold tracking-wider text-[#8b716a] uppercase">Yesterday</div>
+<a class="block px-2.5 py-1.5 rounded-md text-xs text-[#58423c] hover:bg-[#eef3ee] hover:text-[#181d1a] truncate transition-colors" href="#">
+              Multi-Touch Attribution
+            </a>
+<a class="block px-2.5 py-1.5 rounded-md text-xs text-[#58423c] hover:bg-[#eef3ee] hover:text-[#181d1a] truncate transition-colors" href="#">
+              Warehouse Ingestion Anomaly
+            </a>
+</div>
+<!-- Previous 7 Days -->
+<div class="space-y-1">
+<div class="px-2 py-1 text-[10px] font-mono font-bold tracking-wider text-[#8b716a] uppercase">Previous 7 Days</div>
+<a class="block px-2.5 py-1.5 rounded-md text-xs text-[#58423c] hover:bg-[#eef3ee] hover:text-[#181d1a] truncate transition-colors" href="#">
+              Synthetic Cohort Engine
+            </a>
+<a class="block px-2.5 py-1.5 rounded-md text-xs text-[#58423c] hover:bg-[#eef3ee] hover:text-[#181d1a] truncate transition-colors" href="#">
+              LTV Predictor Tuning
+            </a>
+</div>
+<!-- Older -->
+<div class="space-y-1">
+<div class="px-2 py-1 text-[10px] font-mono font-bold tracking-wider text-[#8b716a] uppercase">Older</div>
+<a class="block px-2.5 py-1.5 rounded-md text-xs text-[#58423c] hover:bg-[#eef3ee] hover:text-[#181d1a] truncate transition-colors" href="#">
+              Global Supply Elasticity
+            </a>
+</div>
+</div>
+<!-- Left Bottom Dock (Docs, Settings & Active Profile) -->
+<div class="p-3 border-t border-[#e2e7e0] bg-[#f0f5f0]/50 space-y-2">
+<nav class="space-y-1 text-xs">
+<a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[#58423c] hover:text-[#181d1a] hover:bg-white transition-colors" href="#">
+<span class="material-symbols-outlined text-[17px]">menu_book</span>
+<span class="font-medium">Help &amp; Docs</span>
+</a>
+<a class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[#d95d39] bg-white font-medium shadow-xs border border-[#e2e7e0]" href="#">
+<span class="material-symbols-outlined text-[17px] fill-icon">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+<div class="pt-2 border-t border-[#e2e7e0]/60 flex items-center gap-2.5 px-2 py-1 bg-white rounded-lg border border-[#e2e7e0]">
+<img alt="User Avatar" class="w-7 h-7 rounded-full object-cover shrink-0" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDq4meTmgxJGHaQoGB-M7mRaTNvWM4aTXHyS4M7D2gHPcMmG6Imj0pdavmd3ESsEAN3wm147qGXVgbHjrHwVzRPQM9QTos7sydH952zd3LeTQjlCXTvBC3_1fXL1oCNmE1BszZFSTyrcEX4Is5gP_Q_0-Xu22COkLlQ7_E8JmpIrf_Jgw_2YJwGgiFCocN78rQp645bpsoaNEcG5jfOKxWArEdY47Ozc3BBliQqSj2I4Yd2RAwQQLs4Yw"/>
+<div class="min-w-0 flex-1">
+<div class="text-xs font-semibold text-[#181d1a] truncate leading-tight">Dr. Elena Vance</div>
+<div class="text-[10px] font-mono text-[#8b716a] truncate">Lead Data Scientist</div>
+</div>
+</div>
+</div>
+</div>
+</aside>
+<!-- PANEL 2 & 3: SETTINGS WORKSPACE (Settings Sub-Nav + Content Area) -->
+<div class="flex-1 flex flex-col lg:flex-row overflow-y-auto">
+<!-- SETTINGS SUB-NAV -->
+<aside class="w-full lg:w-[280px] shrink-0 bg-[#f4f8f3] border-b lg:border-b-0 lg:border-r border-[#e2e7e0] p-4 lg:p-5 flex flex-col justify-between">
+<div class="space-y-4">
+<!-- Title & Meta -->
+<div>
+<div class="flex items-center justify-between mb-1">
+<h2 class="font-headline text-lg font-semibold text-[#181d1a] tracking-tight">Configuration</h2>
+<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-[#ebefea] text-[#58423c] font-medium border border-[#e2e7e0]">v2.4.1</span>
+</div>
+<p class="text-xs text-[#58423c] leading-relaxed">System runtime parameters, compute topologies, and security.</p>
+</div>
+<!-- Settings Category Links -->
+<nav class="space-y-1">
+<!-- 1. General & Workspace -->
+<a class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium text-[#58423c] hover:bg-white hover:text-[#181d1a] transition-all" href="#general">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-[18px]">tune</span>
+<span>General &amp; Workspace</span>
+</div>
+<span class="text-[10px] font-mono text-[#8b716a]">3</span>
+</a>
+<!-- 2. LLM & Model Engine (ACTIVE) -->
+<a class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold bg-white text-[#d95d39] shadow-sm border border-[#e2e7e0]" href="#llm-engine">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-[18px] fill-icon text-[#d95d39]">neurology</span>
+<span>LLM &amp; Model Engine</span>
+</div>
+<span class="w-2 h-2 rounded-full bg-[#d95d39]"></span>
+</a>
+<!-- 3. Multi-Agent Orchestration -->
+<a class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium text-[#58423c] hover:bg-white hover:text-[#181d1a] transition-all" href="#multi-agent">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-[18px]">hub</span>
+<span>Multi-Agent Orchestration</span>
+</div>
+<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#aef2be] text-[#00210d] font-semibold">5 active</span>
+</a>
+<!-- 4. Analytical & Execution -->
+<a class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium text-[#58423c] hover:bg-white hover:text-[#181d1a] transition-all" href="#execution">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-[18px]">terminal</span>
+<span>Analytical &amp; Execution</span>
+</div>
+</a>
+<!-- 5. Memory & Context -->
+<a class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium text-[#58423c] hover:bg-white hover:text-[#181d1a] transition-all" href="#memory">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-[18px]">database</span>
+<span>Memory &amp; Context</span>
+</div>
+</a>
+<!-- 6. Tools & MCP Connectors -->
+<a class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium text-[#58423c] hover:bg-white hover:text-[#181d1a] transition-all" href="#mcp">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-[18px]">cable</span>
+<span>Tools &amp; MCP Connectors</span>
+</div>
+<span class="text-[10px] font-mono text-[#8b716a]">MCP 1.2</span>
+</a>
+<!-- 7. Security & Audit Logs -->
+<a class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium text-[#58423c] hover:bg-white hover:text-[#181d1a] transition-all" href="#security">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-[18px]">verified_user</span>
+<span>Security &amp; Audit Logs</span>
+</div>
+<span class="material-symbols-outlined text-[16px] text-[#27683f]">check_circle</span>
+</a>
+</nav>
+</div>
+<!-- Diagnostics Mini Card -->
+<div class="mt-6 p-3.5 bg-white rounded-xl border border-[#e2e7e0] shadow-sm space-y-2.5">
+<div class="flex items-center justify-between">
+<span class="text-[10px] font-mono font-bold tracking-wider text-[#8b716a] uppercase">Cluster Health</span>
+<span class="text-xs font-semibold text-[#27683f] flex items-center gap-1 font-mono">
+<span class="w-1.5 h-1.5 rounded-full bg-[#27683f] animate-pulse"></span> 99.98%
+            </span>
+</div>
+<div class="space-y-1">
+<div class="flex justify-between text-xs text-[#58423c]">
+<span>Inference Quota</span>
+<span class="font-mono font-medium text-[#181d1a]">1.2M / 5M</span>
+</div>
+<div class="w-full h-1.5 bg-[#eef3ee] rounded-full overflow-hidden">
+<div class="h-full bg-[#d95d39] rounded-full" style="width: 24%;"></div>
+</div>
+</div>
+<div class="pt-1 flex items-center justify-between text-xs text-[#58423c]">
+<span>Latency p95</span>
+<span class="font-mono font-semibold text-[#181d1a]">184ms</span>
+</div>
+</div>
+</aside>
+<!-- SETTINGS MAIN CONTENT AREA -->
+<main class="flex-1 p-5 md:p-8 space-y-8 max-w-5xl">
+<!-- SECTION TITLE & TOP SAVE CONTROLS -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#e2e7e0]">
+<div class="space-y-1">
+<div class="flex items-center gap-2 text-xs font-mono text-[#8b716a]">
+<span class="font-bold text-[#d95d39] uppercase">Inference Engine v2.4</span>
+<span>/</span>
+<span>Orchestration Parameters</span>
+</div>
+<h1 class="font-headline text-2xl font-semibold text-[#181d1a] tracking-tight">LLM &amp; Agent Engine Configuration</h1>
+<p class="text-xs sm:text-sm text-[#58423c]">Configure underlying intelligence models, inference parameters, and multi-agent coordination pipelines.</p>
+</div>
+<div class="flex items-center gap-3 shrink-0">
+<div class="hidden xl:flex items-center gap-1.5 text-xs text-[#58423c]">
+<span class="w-2 h-2 rounded-full bg-[#27683f]"></span>
+<span>All changes saved (auto-synced 2m ago)</span>
+</div>
+<button class="px-3.5 py-1.5 rounded-lg bg-white border border-[#e2e7e0] text-[#181d1a] hover:bg-[#ebefea] text-xs font-semibold transition-colors shadow-xs" type="button">
+              Reset Defaults
+            </button>
+<button class="px-4 py-1.5 rounded-lg bg-[#d95d39] text-white hover:bg-[#b84724] text-xs font-semibold transition-all shadow-sm flex items-center gap-1.5" id="save-btn" type="button">
+<span class="material-symbols-outlined text-[17px]">done</span>
+<span>Save Changes</span>
+</button>
+</div>
+</div>
+<!-- 3-COLUMN METRICS OVERVIEW CARDS -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+<!-- Card 1: Active Engine -->
+<div class="p-4 rounded-xl bg-white border border-[#e2e7e0] shadow-sm flex flex-col justify-between space-y-3">
+<div class="flex items-center justify-between">
+<span class="text-[10px] font-mono font-bold tracking-wider text-[#8b716a] uppercase">Active Engine</span>
+<span class="material-symbols-outlined text-[19px] text-[#27683f]">bolt</span>
+</div>
+<div>
+<div class="font-headline text-xl font-bold text-[#181d1a] tracking-tight">Claude 3.5 Sonnet</div>
+<div class="text-xs text-[#58423c] mt-0.5">Anthropic direct inference endpoint</div>
+</div>
+<div class="pt-2 border-t border-[#eef3ee] flex items-center gap-1 text-xs text-[#27683f] font-medium">
+<span class="material-symbols-outlined text-[15px]">trending_up</span>
+<span>99.94% token success rate</span>
+</div>
+</div>
+<!-- Card 2: Latency & Responsiveness -->
+<div class="p-4 rounded-xl bg-white border border-[#e2e7e0] shadow-sm flex flex-col justify-between space-y-3">
+<div class="flex items-center justify-between">
+<span class="text-[10px] font-mono font-bold tracking-wider text-[#8b716a] uppercase">Latency / Responsiveness</span>
+<span class="material-symbols-outlined text-[19px] text-[#d95d39]">speed</span>
+</div>
+<div>
+<div class="font-headline text-xl font-bold text-[#181d1a] tracking-tight">142ms</div>
+<div class="text-xs text-[#58423c] mt-0.5">Global p50 time-to-first-token</div>
+</div>
+<!-- Sparkline visualization -->
+<div class="pt-2 border-t border-[#eef3ee] w-full flex items-end">
+<svg class="w-full h-5 text-[#d95d39]" fill="none" preserveaspectratio="none" viewbox="0 0 120 20">
+<path d="M0,15 Q20,17 35,11 T70,9 T100,5 L120,4" stroke="currentColor" stroke-linecap="round" stroke-width="2"></path>
+<path d="M0,15 Q20,17 35,11 T70,9 T100,5 L120,4 L120,20 L0,20 Z" fill="currentColor" fill-opacity="0.1"></path>
+</svg>
+</div>
+</div>
+<!-- Card 3: Context Pipeline -->
+<div class="p-4 rounded-xl bg-white border border-[#e2e7e0] shadow-sm flex flex-col justify-between space-y-3">
+<div class="flex items-center justify-between">
+<span class="text-[10px] font-mono font-bold tracking-wider text-[#8b716a] uppercase">Context Pipeline</span>
+<span class="material-symbols-outlined text-[19px] text-[#58423c]">memory</span>
+</div>
+<div>
+<div class="font-headline text-xl font-bold text-[#181d1a] tracking-tight">64k / 200k Tokens</div>
+<div class="text-xs text-[#58423c] mt-0.5">Sliding conversational analytical memory</div>
+</div>
+<div class="pt-2 border-t border-[#eef3ee] flex items-center justify-between text-xs text-[#58423c]">
+<span>Cache hit: 78.4%</span>
+<span class="font-mono text-[#27683f] font-semibold">$0.003/turn</span>
+</div>
+</div>
+</div>
+<!-- SECTION 01: Model Provider & Inference Mode -->
+<section class="space-y-4" id="section-models">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<span class="w-7 h-7 rounded-lg bg-[#d95d39]/10 text-[#d95d39] flex items-center justify-center font-mono text-xs font-bold">01</span>
+<h2 class="font-headline text-lg font-semibold text-[#181d1a]">Model Provider &amp; Inference Mode</h2>
+</div>
+<span class="text-xs font-mono px-2.5 py-1 rounded bg-[#f0f5f0] text-[#58423c] border border-[#e2e7e0]">Enterprise routing active</span>
+</div>
+<div class="p-6 rounded-xl bg-white border border-[#e2e7e0] shadow-sm space-y-6">
+<!-- Mode Switch Row -->
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#eef3ee]">
+<div class="space-y-1">
+<div class="flex items-center gap-2">
+<span class="font-semibold text-sm text-[#181d1a]">Inference Execution Mode</span>
+<span class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-[#aef2be] text-[#00210d]">Enterprise Cloud API Active</span>
+</div>
+<p class="text-xs text-[#58423c]">Toggle between high-throughput cloud endpoints or zero-egress local sandbox models for private governance.</p>
+</div>
+<!-- Switch Pills -->
+<div class="inline-flex p-1 rounded-lg bg-[#f0f5f0] border border-[#e2e7e0] self-start md:self-auto shrink-0">
+<button class="px-3 py-1.5 rounded-md bg-white text-[#d95d39] font-mono text-xs font-semibold shadow-xs flex items-center gap-1.5" type="button">
+<span class="material-symbols-outlined text-[16px]">cloud</span>
+<span>Cloud API Providers</span>
+</button>
+<button class="px-3 py-1.5 rounded-md text-[#58423c] hover:text-[#181d1a] font-mono text-xs transition-colors flex items-center gap-1.5" type="button">
+<span class="material-symbols-outlined text-[16px]">dns</span>
+<span>Local Sandbox (Ollama / vLLM)</span>
+</button>
+</div>
+</div>
+<!-- Primary Analytic Model -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+<div class="md:col-span-4 space-y-1">
+<label class="block text-sm font-semibold text-[#181d1a]" for="primary-model">Primary Analytic Model</label>
+<p class="text-xs text-[#58423c] leading-relaxed">Used for complex mathematical derivation, code generation, and multi-step cohort synthesis.</p>
+<div class="flex items-center gap-1.5 text-xs text-[#27683f] font-mono pt-1">
+<span class="w-1.5 h-1.5 rounded-full bg-[#27683f]"></span>
+<span>142ms avg response</span>
+</div>
+</div>
+<div class="md:col-span-8 space-y-2">
+<div class="relative">
+<select class="w-full appearance-none px-3.5 py-2.5 rounded-lg bg-[#f6fbf5] border border-[#e2e7e0] text-[#181d1a] text-xs sm:text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#d95d39]/30 transition-all cursor-pointer" id="primary-model">
+<option selected="">Anthropic Claude 3.5 Sonnet (Recommended for Analytical DAGs)</option>
+<option>OpenAI GPT-4o (Omni High Throughput)</option>
+<option>Google Gemini 1.5 Pro (2M Extended Window)</option>
+<option>DeepSeek V3 (Reasoning Optimization)</option>
+</select>
+<span class="material-symbols-outlined text-[20px] text-[#58423c] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
+</div>
+<div class="flex flex-wrap gap-1.5 pt-1">
+<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-[#f0f5f0] text-[#58423c] border border-[#e2e7e0]">Structured JSON Out</span>
+<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-[#f0f5f0] text-[#58423c] border border-[#e2e7e0]">DuckDB Kernel Synthesizer</span>
+<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-[#f0f5f0] text-[#58423c] border border-[#e2e7e0]">Parquet Vector Support</span>
+</div>
+</div>
+</div>
+<!-- Supervisor / Orchestrator Model -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start pt-4 border-t border-[#eef3ee]">
+<div class="md:col-span-4 space-y-1">
+<label class="block text-sm font-semibold text-[#181d1a]" for="supervisor-model">Supervisor / Orchestrator Model</label>
+<p class="text-xs text-[#58423c]">Coordinates agent sub-tasks, assigns DAG node dependencies, and validates convergence.</p>
+</div>
+<div class="md:col-span-8">
+<div class="relative">
+<select class="w-full appearance-none px-3.5 py-2.5 rounded-lg bg-[#f6fbf5] border border-[#e2e7e0] text-[#181d1a] text-xs sm:text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#d95d39]/30 transition-all cursor-pointer" id="supervisor-model">
+<option selected="">Anthropic Claude 3.5 Sonnet (State Machine Optimized)</option>
+<option>OpenAI GPT-4o-mini (Lightweight Dispatcher)</option>
+<option>DeepSeek R1 (Chain-of-Thought Verification)</option>
+</select>
+<span class="material-symbols-outlined text-[20px] text-[#58423c] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
+</div>
+</div>
+</div>
+<!-- Runtime Inference Hyperparameters Sub-card -->
+<div class="pt-4 border-t border-[#eef3ee] space-y-3">
+<span class="text-[10px] font-mono font-bold tracking-wider text-[#8b716a] uppercase">Runtime Inference Hyperparameters</span>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-5 p-4 rounded-xl bg-[#f8faf7] border border-[#e2e7e0]">
+<!-- Temperature -->
+<div class="space-y-1.5">
+<div class="flex items-center justify-between text-xs">
+<label class="font-semibold text-[#181d1a]" for="temp-slider">Temperature</label>
+<span class="font-mono font-bold text-[#d95d39] px-2 py-0.5 rounded bg-white border border-[#e2e7e0]" id="temp-val">0.20</span>
+</div>
+<input class="w-full accent-[#d95d39] h-1.5 bg-[#e2e7e0] rounded-lg cursor-pointer" id="temp-slider" max="1" min="0" step="0.05" type="range" value="0.2"/>
+<div class="flex justify-between text-[10px] font-mono text-[#8b716a]">
+<span>0.0 (Strictly Deterministic)</span>
+<span>1.0 (High Variance)</span>
+</div>
+<p class="text-[11px] text-[#58423c] pt-0.5">Recommended: <span class="font-semibold text-[#181d1a]">0.20</span> for analytical verification and zero SQL hallucination.</p>
+</div>
+<!-- Max Completion Tokens -->
+<div class="space-y-1.5">
+<div class="flex items-center justify-between text-xs">
+<label class="font-semibold text-[#181d1a]" for="max-tokens-input">Max Completion Tokens</label>
+<span class="text-[11px] font-mono text-[#8b716a]">Tokens / response</span>
+</div>
+<div class="flex items-center gap-2">
+<input class="w-full px-3 py-1.5 rounded-lg bg-white border border-[#e2e7e0] font-mono text-xs text-[#181d1a] focus:outline-none focus:ring-2 focus:ring-[#d95d39]/30" id="max-tokens-input" max="16384" min="1024" step="512" type="number" value="8192"/>
+<span class="text-[11px] font-mono font-semibold px-2.5 py-1 rounded bg-[#ebefea] text-[#181d1a] whitespace-nowrap">8k cap</span>
+</div>
+<p class="text-[11px] text-[#58423c] pt-0.5">Allows complete multi-turn SQL queries and inline Python chart code generation.</p>
+</div>
+<!-- Top-P Sampling -->
+<div class="space-y-1.5">
+<div class="flex items-center justify-between text-xs">
+<label class="font-semibold text-[#181d1a]" for="topp-slider">Top-P Nucleus Sampling</label>
+<span class="font-mono font-bold text-[#181d1a] px-2 py-0.5 rounded bg-white border border-[#e2e7e0]" id="topp-val">0.95</span>
+</div>
+<input class="w-full accent-[#d95d39] h-1.5 bg-[#e2e7e0] rounded-lg cursor-pointer" id="topp-slider" max="1" min="0.5" step="0.01" type="range" value="0.95"/>
+<p class="text-[11px] text-[#58423c]">Balances token probability mass during schema exploration.</p>
+</div>
+<!-- Frequency Penalty -->
+<div class="space-y-1.5">
+<div class="flex items-center justify-between text-xs">
+<label class="font-semibold text-[#181d1a]" for="penalty-input">Frequency Penalty</label>
+<span class="font-mono font-bold text-[#181d1a] px-2 py-0.5 rounded bg-white border border-[#e2e7e0]">0.00</span>
+</div>
+<input class="w-full accent-[#d95d39] h-1.5 bg-[#e2e7e0] rounded-lg cursor-pointer" id="penalty-input" max="1" min="-1" step="0.1" type="range" value="0.0"/>
+<p class="text-[11px] text-[#58423c]">Neutral setting preserves standard mathematical syntax and repeated variable bindings.</p>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- SECTION 02: Multi-Agent Pipeline Orchestration -->
+<section class="space-y-4" id="section-agents">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<span class="w-7 h-7 rounded-lg bg-[#d95d39]/10 text-[#d95d39] flex items-center justify-center font-mono text-xs font-bold">02</span>
+<h2 class="font-headline text-lg font-semibold text-[#181d1a]">Multi-Agent Pipeline Orchestration</h2>
+</div>
+<span class="text-xs font-mono text-[#27683f] flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-[#27683f]"></span>
+              5 Autonomous Nodes Ready
+            </span>
+</div>
+<div class="p-6 rounded-xl bg-white border border-[#e2e7e0] shadow-sm space-y-4">
+<p class="text-xs text-[#58423c]">Individual agents collaborate synchronously through an in-memory blackboard architecture. Toggle roles or calibrate verification thresholds.</p>
+<div class="space-y-2.5">
+<!-- Node 1: Interaction Agent -->
+<div class="p-3.5 rounded-lg bg-[#f9fbf8] border border-[#e2e7e0] hover:border-[#dfc0b7] transition-all flex flex-col md:flex-row md:items-center justify-between gap-3">
+<div class="flex items-start gap-3">
+<div class="w-9 h-9 rounded-lg bg-white border border-[#e2e7e0] flex items-center justify-center shrink-0 text-[#d95d39] shadow-xs">
+<span class="material-symbols-outlined text-[20px]">record_voice_over</span>
+</div>
+<div>
+<div class="flex items-center gap-2 flex-wrap">
+<span class="text-sm font-semibold text-[#181d1a]">Interaction &amp; Intent Agent</span>
+<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-[#ebefea] text-[#58423c]">Root Listener</span>
+</div>
+<p class="text-xs text-[#58423c] mt-0.5">Disambiguates conversational prompts, decomposes broad questions into structured DAG analytical intents.</p>
+</div>
+</div>
+<div class="flex items-center justify-between md:justify-end gap-4 shrink-0 pl-12 md:pl-0">
+<span class="text-xs font-mono text-[#8b716a]">p95: 42ms</span>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-10 h-5 bg-[#dfc0b7] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#d95d39]"></div>
+</label>
+</div>
+</div>
+<!-- Node 2: Data Strategist -->
+<div class="p-3.5 rounded-lg bg-[#f9fbf8] border border-[#e2e7e0] hover:border-[#dfc0b7] transition-all flex flex-col md:flex-row md:items-center justify-between gap-3">
+<div class="flex items-start gap-3">
+<div class="w-9 h-9 rounded-lg bg-white border border-[#e2e7e0] flex items-center justify-center shrink-0 text-[#27683f] shadow-xs">
+<span class="material-symbols-outlined text-[20px]">schema</span>
+</div>
+<div>
+<div class="flex items-center gap-2 flex-wrap">
+<span class="text-sm font-semibold text-[#181d1a]">Data Strategist &amp; Schema Inspector</span>
+<span class="text-[10px] font-mono font-medium px-2 py-0.5 rounded bg-[#aef2be] text-[#00210d]">DuckDB Core</span>
+</div>
+<p class="text-xs text-[#58423c] mt-0.5">Scans Parquet catalogs, determines joins, generates optimized columnar views, and checks foreign keys.</p>
+</div>
+</div>
+<div class="flex items-center justify-between md:justify-end gap-4 shrink-0 pl-12 md:pl-0">
+<span class="text-xs font-mono text-[#8b716a]">p95: 98ms</span>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-10 h-5 bg-[#dfc0b7] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#d95d39]"></div>
+</label>
+</div>
+</div>
+<!-- Node 3: Code Executor -->
+<div class="p-3.5 rounded-lg bg-[#f9fbf8] border border-[#e2e7e0] hover:border-[#dfc0b7] transition-all flex flex-col md:flex-row md:items-center justify-between gap-3">
+<div class="flex items-start gap-3">
+<div class="w-9 h-9 rounded-lg bg-white border border-[#e2e7e0] flex items-center justify-center shrink-0 text-[#d95d39] shadow-xs">
+<span class="material-symbols-outlined text-[20px]">data_object</span>
+</div>
+<div>
+<div class="flex items-center gap-2 flex-wrap">
+<span class="text-sm font-semibold text-[#181d1a]">Code Executor (Python &amp; DuckDB)</span>
+<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-[#ebefea] text-[#58423c]">Timeout: 30s</span>
+<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-[#ebefea] text-[#58423c]">RAM: 4GB</span>
+</div>
+<p class="text-xs text-[#58423c] mt-0.5">Executes vectorized analytics inside ephemeral isolated WASM or containerized Linux environments.</p>
+</div>
+</div>
+<div class="flex items-center justify-between md:justify-end gap-4 shrink-0 pl-12 md:pl-0">
+<span class="text-xs font-mono text-[#8b716a]">p95: 230ms</span>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-10 h-5 bg-[#dfc0b7] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#d95d39]"></div>
+</label>
+</div>
+</div>
+<!-- Node 4: Validation & Confidence Agent -->
+<div class="p-3.5 rounded-lg bg-[#f9fbf8] border border-[#e2e7e0] hover:border-[#dfc0b7] transition-all flex flex-col md:flex-row md:items-center justify-between gap-3">
+<div class="flex items-start gap-3">
+<div class="w-9 h-9 rounded-lg bg-white border border-[#e2e7e0] flex items-center justify-center shrink-0 text-[#27683f] shadow-xs">
+<span class="material-symbols-outlined text-[20px]">verified</span>
+</div>
+<div>
+<div class="flex items-center gap-2 flex-wrap">
+<span class="text-sm font-semibold text-[#181d1a]">Validation &amp; Confidence Agent</span>
+<span class="text-[10px] font-mono font-medium px-2 py-0.5 rounded bg-[#aef2be] text-[#00210d]">99% CI Threshold</span>
+</div>
+<p class="text-xs text-[#58423c] mt-0.5">Performs hypothesis p-value validation, statistical null checks, and flags Simpson's Paradox anomalies.</p>
+</div>
+</div>
+<div class="flex items-center justify-between md:justify-end gap-4 shrink-0 pl-12 md:pl-0">
+<span class="text-xs font-mono text-[#8b716a]">p95: 110ms</span>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-10 h-5 bg-[#dfc0b7] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#d95d39]"></div>
+</label>
+</div>
+</div>
+<!-- Node 5: Report & Artifact Generator -->
+<div class="p-3.5 rounded-lg bg-[#f9fbf8] border border-[#e2e7e0] hover:border-[#dfc0b7] transition-all flex flex-col md:flex-row md:items-center justify-between gap-3">
+<div class="flex items-start gap-3">
+<div class="w-9 h-9 rounded-lg bg-white border border-[#e2e7e0] flex items-center justify-center shrink-0 text-[#58423c] shadow-xs">
+<span class="material-symbols-outlined text-[20px]">insert_chart</span>
+</div>
+<div>
+<div class="flex items-center gap-2 flex-wrap">
+<span class="text-sm font-semibold text-[#181d1a]">Report &amp; Artifact Generator</span>
+<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-[#ebefea] text-[#58423c]">SVG + Markdown</span>
+</div>
+<p class="text-xs text-[#58423c] mt-0.5">Synthesizes executive narratives, generates clean downloadable CSV dataframes, and creates interactive charts.</p>
+</div>
+</div>
+<div class="flex items-center justify-between md:justify-end gap-4 shrink-0 pl-12 md:pl-0">
+<span class="text-xs font-mono text-[#8b716a]">p95: 64ms</span>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-10 h-5 bg-[#dfc0b7] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#d95d39]"></div>
+</label>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- SECTION 03: Analytical Execution & Sandboxing -->
+<section class="space-y-4" id="section-sandboxing">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<span class="w-7 h-7 rounded-lg bg-[#d95d39]/10 text-[#d95d39] flex items-center justify-center font-mono text-xs font-bold">03</span>
+<h2 class="font-headline text-lg font-semibold text-[#181d1a]">Analytical Execution &amp; Sandboxing</h2>
+</div>
+<span class="text-xs font-mono px-2.5 py-1 rounded bg-[#f0f5f0] text-[#58423c] border border-[#e2e7e0]">Kernel Sandbox v1.1</span>
+</div>
+<div class="p-6 rounded-xl bg-white border border-[#e2e7e0] shadow-sm space-y-5">
+<!-- SQL Dialect -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+<div class="md:col-span-4 space-y-1">
+<label class="block text-sm font-semibold text-[#181d1a]" for="sql-dialect">Analytical SQL Kernel</label>
+<p class="text-xs text-[#58423c]">In-memory vectorized query execution engine connected to local and cloud lakes.</p>
+</div>
+<div class="md:col-span-8">
+<div class="relative">
+<select class="w-full appearance-none px-3.5 py-2.5 rounded-lg bg-[#f6fbf5] border border-[#e2e7e0] text-[#181d1a] text-xs sm:text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#d95d39]/30 transition-all cursor-pointer" id="sql-dialect">
+<option selected="">DuckDB (v1.1.0 embedded) with Parquet native acceleration</option>
+<option>Apache Arrow DataFusion (Rust In-Memory)</option>
+<option>ClickHouse Local (Extreme OLAP)</option>
+<option>PostgreSQL 16 Compatibility Layer</option>
+</select>
+<span class="material-symbols-outlined text-[20px] text-[#58423c] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
+</div>
+</div>
+</div>
+<!-- Python Execution Environment -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start pt-4 border-t border-[#eef3ee]">
+<div class="md:col-span-4 space-y-1">
+<span class="block text-sm font-semibold text-[#181d1a]">Python Execution Runtime</span>
+<p class="text-xs text-[#58423c]">Select compute isolation layer for custom analytical transforms.</p>
+</div>
+<div class="md:col-span-8 space-y-2">
+<label class="flex items-start gap-3 p-3 rounded-lg bg-[#f8faf7] border border-[#e2e7e0] hover:border-[#dfc0b7] cursor-pointer transition-colors">
+<input checked="" class="mt-0.5 accent-[#d95d39] w-4 h-4" name="python-env" type="radio" value="pyodide"/>
+<div class="space-y-0.5">
+<div class="flex items-center gap-2">
+<span class="text-sm font-semibold text-[#181d1a]">Pyodide WebAssembly (Client Isolated)</span>
+<span class="text-[10px] font-mono font-medium px-2 py-0.5 rounded bg-[#aef2be] text-[#00210d]">Zero Latency</span>
+</div>
+<p class="text-xs text-[#58423c]">Runs directly in browser / node thread without remote infrastructure overhead. Supports Pandas, NumPy, Scipy.</p>
+</div>
+</label>
+<label class="flex items-start gap-3 p-3 rounded-lg bg-[#f8faf7] border border-[#e2e7e0] hover:border-[#dfc0b7] cursor-pointer transition-colors">
+<input class="mt-0.5 accent-[#d95d39] w-4 h-4" name="python-env" type="radio" value="docker"/>
+<div class="space-y-0.5">
+<div class="flex items-center gap-2">
+<span class="text-sm font-semibold text-[#181d1a]">Secure Server MicroVM Container (gVisor)</span>
+<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-[#ebefea] text-[#58423c]">GPU Capable</span>
+</div>
+<p class="text-xs text-[#58423c]">Ephemeral microVM with full PyTorch, XGBoost, and geospatial GDAL dependencies.</p>
+</div>
+</label>
+</div>
+</div>
+<!-- Safe Sandbox Checkbox -->
+<div class="pt-4 border-t border-[#eef3ee]">
+<label class="flex items-start gap-3 p-3.5 rounded-lg bg-[#f0f5f0]/60 border border-[#e2e7e0] cursor-pointer">
+<input checked="" class="mt-0.5 accent-[#d95d39] w-4 h-4 rounded text-[#d95d39] focus:ring-[#d95d39]" id="safe-execution-check" type="checkbox"/>
+<div class="space-y-1">
+<span class="text-sm font-semibold text-[#181d1a] block">Strict Sandbox Write Boundary Enforced</span>
+<p class="text-xs text-[#58423c] leading-relaxed">
+                    Blocks filesystem writes outside <code class="font-mono text-[11px] bg-white border border-[#e2e7e0] px-1.5 py-0.5 rounded text-[#d95d39]">/tmp/workspace</code> and prevents unauthenticated outbound network socket queries from user-generated scripts.
+                  </p>
+</div>
+</label>
+</div>
+</div>
+</section>
+<!-- SECTION 04: Memory & Persistent Context -->
+<section class="space-y-4 pb-12" id="section-memory">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<span class="w-7 h-7 rounded-lg bg-[#d95d39]/10 text-[#d95d39] flex items-center justify-center font-mono text-xs font-bold">04</span>
+<h2 class="font-headline text-lg font-semibold text-[#181d1a]">Memory &amp; Persistent Context</h2>
+</div>
+<span class="text-xs font-mono px-2.5 py-1 rounded bg-[#f0f5f0] text-[#58423c] border border-[#e2e7e0]">Graph RAG active</span>
+</div>
+<div class="p-6 rounded-xl bg-white border border-[#e2e7e0] shadow-sm space-y-6">
+<!-- Semantic Memory Toggle -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#eef3ee]">
+<div class="space-y-1 max-w-xl">
+<span class="text-sm font-semibold text-[#181d1a] block">Cross-Session Semantic Memory</span>
+<p class="text-xs text-[#58423c] leading-relaxed">
+                  Retains organizational business definitions (e.g., custom churn formulas, fiscal calendar offsets, cohort naming conventions) across distinct user sessions.
+                </p>
+</div>
+<div class="flex items-center gap-3 shrink-0">
+<span class="text-xs font-mono text-[#27683f] font-semibold">Enabled (1,420 vectors)</span>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-10 h-5 bg-[#dfc0b7] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#d95d39]"></div>
+</label>
+</div>
+</div>
+<!-- Sliding Context Window Slider -->
+<div class="space-y-2">
+<div class="flex items-center justify-between text-xs">
+<label class="font-semibold text-[#181d1a]" for="window-slider">Max Context Sliding Window</label>
+<span class="font-mono font-bold text-[#181d1a] px-2.5 py-1 rounded bg-[#f0f5f0] border border-[#e2e7e0]" id="window-val">12 turns / 64k tokens</span>
+</div>
+<input class="w-full accent-[#d95d39] h-1.5 bg-[#e2e7e0] rounded-lg cursor-pointer" id="window-slider" max="32" min="4" step="2" type="range" value="12"/>
+<div class="flex justify-between text-[10px] font-mono text-[#8b716a]">
+<span>4 analytical turns (Lean)</span>
+<span>16 turns (Default)</span>
+<span>32 turns (Exhaustive Trace)</span>
+</div>
+<p class="text-[11px] text-[#58423c] pt-1">Older dataframe summaries are automatically compressed into vector embeddings once this limit is reached.</p>
+</div>
+</div>
+</section>
+</main>
+</div>
+</div>
+<!-- Interactive script for range sliders and save interaction -->
+<script>
+    const tempSlider = document.getElementById('temp-slider');
+    const tempVal = document.getElementById('temp-val');
+    if (tempSlider && tempVal) {
+      tempSlider.addEventListener('input', (e) => {
+        tempVal.textContent = parseFloat(e.target.value).toFixed(2);
+      });
+    }
+
+    const topPSlider = document.getElementById('topp-slider');
+    const topPVal = document.getElementById('topp-val');
+    if (topPSlider && topPVal) {
+      topPSlider.addEventListener('input', (e) => {
+        topPVal.textContent = parseFloat(e.target.value).toFixed(2);
+      });
+    }
+
+    const windowSlider = document.getElementById('window-slider');
+    const windowVal = document.getElementById('window-val');
+    if (windowSlider && windowVal) {
+      windowSlider.addEventListener('input', (e) => {
+        const turns = e.target.value;
+        const tokens = Math.round(turns * 5.33);
+        windowVal.textContent = `${turns} turns / ${tokens}k tokens`;
+      });
+    }
+
+    const saveBtn = document.getElementById('save-btn');
+    if (saveBtn) {
+      saveBtn.addEventListener('click', () => {
+        const originalContent = saveBtn.innerHTML;
+        saveBtn.innerHTML = '<span class="material-symbols-outlined text-[17px] animate-spin">refresh</span><span>Saving...</span>';
+        setTimeout(() => {
+          saveBtn.innerHTML = '<span class="material-symbols-outlined text-[17px]">check</span><span>Saved!</span>';
+          saveBtn.classList.remove('bg-[#d95d39]');
+          saveBtn.classList.add('bg-[#27683f]');
+          setTimeout(() => {
+            saveBtn.innerHTML = originalContent;
+            saveBtn.classList.remove('bg-[#27683f]');
+            saveBtn.classList.add('bg-[#d95d39]');
+          }, 1800);
+        }, 500);
+      });
+    }
+  </script>
+</body></html>

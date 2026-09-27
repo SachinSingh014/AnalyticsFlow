@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import ActiveContextPanel from '../components/context/ActiveContextPanel';
@@ -34,6 +34,15 @@ const Workspace = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(routeSessionId || null);
   const [whiteboard, setWhiteboard] = useState<any>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages, isLoading]);
 
   // Fetch history when URL parameter changes
   useEffect(() => {
@@ -140,7 +149,7 @@ const Workspace = () => {
         {/* CHAT FEED WRAPPER */}
         <div className="flex-1 flex flex-col relative min-w-0">
           {/* SCROLLABLE CHAT & SYNTHESIS FEED */}
-          <div className="flex-1 overflow-y-auto custom-scrollbar px-4 sm:px-8 py-6 space-y-6 pb-36">
+          <div className="flex-1 overflow-y-auto custom-scrollbar px-4 sm:px-8 py-6 space-y-6 pb-52">
             <div className="max-w-[880px] mx-auto space-y-6">
               {messages.length === 0 && (
                 <div className="flex flex-col items-center justify-center h-full pt-20 text-on-surface-variant/50">
@@ -209,6 +218,7 @@ const Workspace = () => {
                 </div>
               )}
               
+              <div ref={messagesEndRef} />
             </div>
           </div>
 

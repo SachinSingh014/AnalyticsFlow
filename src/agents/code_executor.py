@@ -108,6 +108,7 @@ def _build_llm():
     return ChatGroq(
         model="openai/gpt-oss-120b",
         temperature=0.0,
+        max_tokens=1500,
         api_key=os.environ.get("GROQ_API_KEY_CODE_EXECUTOR"),
     )
 

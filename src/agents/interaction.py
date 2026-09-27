@@ -150,6 +150,7 @@ def interaction_node(state: AgentState) -> AgentState:
     llm = ChatGroq(
         model="openai/gpt-oss-20b",
         temperature=0.0,
+        max_tokens=800,
         api_key=os.environ.get("GROQ_API_KEY_INTERACTION"),
     )
 

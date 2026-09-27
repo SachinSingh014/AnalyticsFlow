@@ -30,6 +30,7 @@ from src.schemas.envelopes import (
 from src.core.middleware import capture_event
 from src.memory.global_store import fetch_global_memory, format_for_prompt as format_memory
 from src.memory.rolling_summary import fetch_summary, format_for_prompt as format_chat_memory
+from src.memory.sliding_window import fetch_recent_messages, format_for_prompt as format_sliding_window
 from src.memory.checkpointer import save_whiteboard
 from src.core.metadata_loader import load_dataset_metadata, format_metadata_for_prompt
 
@@ -93,7 +94,10 @@ Detected Constraints: {constraints}
 ## User Context (from Global Memory — preferences across all sessions):
 {user_context}
 
-## Chat Memory (compressed history of THIS session — what has been discussed so far):
+## Recent Chat History (Active Window):
+{sliding_window_context}
+
+## Chat Memory (compressed history of older evicted messages):
 {chat_memory_context}
 
 ## Decision Rules (follow in order every turn):
@@ -244,6 +248,10 @@ def supervisor_node(state: AgentState) -> AgentState:
     raw_memory        = fetch_global_memory("user_sachin_7749")
     user_context      = format_memory(raw_memory)
 
+    # --- Fetch Recent Messages (Layer 1 - Sliding Window) ---
+    recent_msgs       = fetch_recent_messages(session_id)
+    sliding_window_context = format_sliding_window(recent_msgs)
+
     # --- Fetch Rolling Summary / Chat Memory (Layer 2) ---
     chat_memory_doc   = fetch_summary(session_id)
     chat_memory_context = format_chat_memory(chat_memory_doc)
@@ -254,6 +262,7 @@ def supervisor_node(state: AgentState) -> AgentState:
     llm = ChatGroq(
         model="openai/gpt-oss-120b",
         temperature=0.0,
+        max_tokens=2500,
         api_key=os.environ.get("GROQ_API_KEY_SUPERVISOR"),
     ).with_structured_output(SupervisorDecision, method="json_mode")
 
@@ -271,6 +280,7 @@ def supervisor_node(state: AgentState) -> AgentState:
             established_facts   = json.dumps(established_facts),
             status              = whiteboard.status,
             user_context        = user_context,
+            sliding_window_context = sliding_window_context,
             chat_memory_context = chat_memory_context,
             schema_instructions = schema_str,
         )),

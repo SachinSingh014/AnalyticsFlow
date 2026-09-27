@@ -1,3 +1,4 @@
+from src.core.config import load_config
 """
 src/agents/interaction.py
 
@@ -114,6 +115,9 @@ Example of valid output:
 
 @capture_event(agent_name="InteractionAgent", action_type="AGENT_THINKING")
 def interaction_node(state: AgentState) -> AgentState:
+    if not load_config()["agents"].get("interaction_agent", True):
+        return {**state, "action_type": "execute_analytical_goal", "payload": {"extracted_goal": state.get("user_original_prompt", ""), "detected_constraints": [], "dataset_references": [], "extracted_concepts": []}}
+
     """
     LangGraph node for the Interaction Agent.
 
@@ -148,9 +152,10 @@ def interaction_node(state: AgentState) -> AgentState:
 
     # ── Step 4: Call LLM with raw JSON output ────────────────────────────────
     llm = ChatGroq(
-        model="openai/gpt-oss-20b",
-        temperature=0.0,
-        max_tokens=800,
+        model=load_config()["llm"]["model_name"],
+        temperature=load_config()["llm"]["temperature"],
+        max_tokens=load_config()["llm"]["max_tokens"],
+        
         api_key=os.environ.get("GROQ_API_KEY_INTERACTION"),
     )
 

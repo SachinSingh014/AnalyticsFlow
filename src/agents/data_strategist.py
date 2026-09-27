@@ -1,3 +1,4 @@
+from src.core.config import load_config
 """
 src/agents/data_strategist.py
 
@@ -177,6 +178,10 @@ Example of the structure:
 
 @capture_event(agent_name="DataStrategist", action_type="AGENT_THINKING")
 def data_strategist_node(state: AgentState) -> AgentState:
+    if not load_config()["agents"].get("data_strategist", True):
+        from src.schemas.envelopes import DataStrategistToSupervisorPayload, DatasetAssessment
+        return {**state, "action_type": "supervisor_loop", "payload": DataStrategistToSupervisorPayload(dataset_assessment=DatasetAssessment(type="unknown", summary="Disabled"), recommended_operations=[], status="insufficient_information", reason="Data Strategist disabled in settings")}
+
     """
     LangGraph node for the Data Strategist Agent.
 
@@ -209,9 +214,10 @@ def data_strategist_node(state: AgentState) -> AgentState:
     # STEP 1 — Research Phase (tool-enabled, no JSON mode)
     # ─────────────────────────────────────────────────────────────────────────
     research_llm = ChatGroq(
-        model="qwen/qwen3.8-27b",
-        temperature=0.0,
-        max_tokens=800,
+        model=load_config()["llm"]["model_name"],
+        temperature=load_config()["llm"]["temperature"],
+        max_tokens=load_config()["llm"]["max_tokens"],
+        
         api_key=os.environ.get("GROQ_API_KEY_DATA_STRATEGIST"),
     ).bind_tools(_tools)
 
@@ -273,9 +279,10 @@ def data_strategist_node(state: AgentState) -> AgentState:
     format_instruction = FORMAT_INSTRUCTION_TEMPLATE.format(schema_instructions=schema_str)
 
     format_llm = ChatGroq(
-        model="qwen/qwen3.8-27b",
-        temperature=0.0,
-        max_tokens=800,
+        model=load_config()["llm"]["model_name"],
+        temperature=load_config()["llm"]["temperature"],
+        max_tokens=load_config()["llm"]["max_tokens"],
+        
         api_key=os.environ.get("GROQ_API_KEY_DATA_STRATEGIST"),
     )
 

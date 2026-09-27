@@ -167,6 +167,21 @@ def get_chat_history(session_id: str):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+from src.core.config import load_config, save_config
+
+@app.get("/api/config")
+def get_config():
+    """Returns the current runtime configuration."""
+    return load_config()
+
+@app.post("/api/config")
+def update_config(new_config: dict):
+    """Updates the runtime configuration."""
+    if save_config(new_config):
+        return {"status": "success", "config": new_config}
+    else:
+        raise HTTPException(status_code=500, detail="Failed to save configuration")
+
 if __name__ == "__main__":
     print("Starting AnalyticsFlow API Server...")
     uvicorn.run("src.api.server:app", host="0.0.0.0", port=8000, reload=True)

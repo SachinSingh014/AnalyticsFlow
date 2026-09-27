@@ -1,3 +1,4 @@
+from src.core.config import load_config
 """
 src/agents/semantic_retriever.py
 
@@ -173,6 +174,10 @@ def _parse_llm_output(raw: str, goal: str, nodes) -> SemanticRetrieverToSupervis
 
 @capture_event(agent_name="SemanticRetriever", action_type="TOOL_CALL")
 def semantic_retriever_node(state: AgentState) -> AgentState:
+    if not load_config()["agents"].get("semantic_retriever", True):
+        from src.schemas.envelopes import SemanticRetrieverToSupervisorPayload
+        return {**state, "action_type": "supervisor_loop", "payload": SemanticRetrieverToSupervisorPayload(status="failure", analytical_goal="Unknown", findings=[], error_details="Semantic Retriever disabled in settings")}
+
     """
     LangGraph node for the Semantic Retriever Agent.
 
@@ -293,8 +298,10 @@ def semantic_retriever_node(state: AgentState) -> AgentState:
 
     try:
         llm = ChatGroq(
-            model="openai/gpt-oss-120b",
-            temperature=0.0,
+            model=load_config()["llm"]["model_name"],
+        temperature=load_config()["llm"]["temperature"],
+        max_tokens=load_config()["llm"]["max_tokens"],
+        
             api_key=os.environ.get("GROQ_API_KEY_SUPERVISOR"),
         )
         ai_response = llm.invoke(synthesis_messages)

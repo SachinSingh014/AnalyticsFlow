@@ -1,3 +1,4 @@
+from src.core.config import load_config
 # -*- coding: utf-8 -*-
 """
 src/agents/memory_manager.py
@@ -116,6 +117,9 @@ Be conservative. When in doubt, REJECT.
 
 @capture_event(agent_name="MemoryManager", action_type="AGENT_THINKING")
 def memory_manager_node(state: AgentState) -> AgentState:
+    if not load_config()["agents"].get("memory_manager", True):
+        return {**state, "action_type": "supervisor_loop"}
+
     """
     LangGraph node for the Memory Manager Agent.
 
@@ -165,8 +169,10 @@ def memory_manager_node(state: AgentState) -> AgentState:
 
     # ── Build LLM call ────────────────────────────────────────────────────────
     llm = ChatGroq(
-        model="openai/gpt-oss-20b",
-        temperature=0.1,   # Very low — deterministic categorisation
+        model=load_config()["llm"]["model_name"],
+        temperature=load_config()["llm"]["temperature"],
+        max_tokens=load_config()["llm"]["max_tokens"],
+        
         api_key=os.environ.get("GROQ_API_KEY_FORMATTER"),
     )
 

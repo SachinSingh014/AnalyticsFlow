@@ -117,6 +117,9 @@ const Workspace = () => {
             }
             if (eventType === "status") {
               setLoadingStatus(dataStr);
+            } else if (eventType === "context_update") {
+              const data = JSON.parse(dataStr);
+              setWhiteboard((prev: any) => ({ ...prev, ...data }));
             } else if (eventType === "result") {
               const data = JSON.parse(dataStr);
               if (data.session_id && !sessionId) {
@@ -243,7 +246,7 @@ const Workspace = () => {
               ))}
 
               {isLoading && (
-                <div className="w-full">
+                <div className="w-full space-y-2">
                   <div className="w-max rounded-2xl px-4 py-3 bg-surface-container-low border border-outline-variant/50 shadow-xs flex items-center gap-3">
                     <div className="flex gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
@@ -252,6 +255,21 @@ const Workspace = () => {
                       {loadingStatus || "Initializing..."}
                     </span>
                   </div>
+                  
+                  {/* LIVE ACTIVE CONTEXT FEEDBACK */}
+                  {whiteboard?.active_datasets?.length > 0 && (
+                    <div className="w-max max-w-[400px] rounded-xl px-4 py-2.5 bg-surface-container-lowest border border-primary/20 shadow-xs">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-primary mb-1">Active Context</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {whiteboard.active_datasets.map((ds: string, i: number) => (
+                          <div key={i} className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary-container text-on-primary-container text-[11px] font-medium border border-primary/10">
+                            <span className="material-symbols-outlined text-[13px]">dataset</span>
+                            <span className="truncate max-w-[150px]">{ds}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
               

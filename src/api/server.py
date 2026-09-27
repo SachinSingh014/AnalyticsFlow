@@ -1,6 +1,7 @@
 import os
 import sys
 import uuid
+import json
 from contextlib import asynccontextmanager
 from pydantic import BaseModel
 from typing import Optional
@@ -112,6 +113,16 @@ def chat_endpoint(req: ChatRequest):
                     if node_name in status_map:
                         status_str = status_map[node_name]
                         yield f"event: status\ndata: {status_str}\n\n"
+                    
+                    if "whiteboard" in state_update and state_update["whiteboard"]:
+                        wb = state_update["whiteboard"]
+                        context_data = json.dumps({
+                            "current_goal": wb.current_goal,
+                            "active_datasets": wb.active_datasets,
+                            "status": wb.status
+                        })
+                        yield f"event: context_update\ndata: {context_data}\n\n"
+
                     # Keep track of the latest state to get final_response
                     final_state = state_update
             

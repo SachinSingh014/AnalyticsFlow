@@ -25,6 +25,7 @@ from src.agents.semantic_retriever import semantic_retriever_node
 from src.core.middleware import start_trace, set_root_span, set_session_id
 from src.memory.checkpointer import load_whiteboard
 from src.memory.sliding_window import push_message
+from src.memory.chat_history_db import save_message
 from src.core.connections import seed_dataset_registry
 
 # ---------------------------------------------------------
@@ -274,8 +275,12 @@ def main():
                     print("Agent:", final_answer)
 
                     # Persist this turn to the sliding window (triggers Layer 2 rolling summary if window is full)
-                    push_message(session_id, "user",      user_input,   user_id=state["user_id"])
-                    push_message(session_id, "assistant", final_answer, agent="ResponseFormatter", user_id=state["user_id"])
+                    push_message(session_id, "user",      user_input,   user_id=turn_state["user_id"])
+                    push_message(session_id, "assistant", final_answer, agent="ResponseFormatter", user_id=turn_state["user_id"])
+                    
+                    # Persist raw UI chat history to MongoDB
+                    save_message(session_id, turn_state["user_id"], "user", user_input)
+                    save_message(session_id, turn_state["user_id"], "assistant", final_answer)
 
                 except Exception as e:
                     print(f"An error occurred during graph execution: {e}")

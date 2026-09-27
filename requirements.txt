@@ -3,11 +3,9 @@ langgraph
 langchain-core
 pydantic
 python-dotenv
-<<<<<<< HEAD
 duckduckgo-search
 langchain-community
 ddgs
-=======
 llama-index-core
 llama-index-vector-stores-qdrant
 llama-index-embeddings-huggingface
@@ -18,4 +16,7 @@ unstructured[pdf]
 pandas
 openpyxl
 pytest
->>>>>>> ca8f075 (feat: add on-device RAG ingestion layer)
+pymongo
+redis
+fastapi
+uvicorn

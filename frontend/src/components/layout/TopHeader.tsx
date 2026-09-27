@@ -10,7 +10,7 @@ const TopHeader = () => {
         <div className="flex items-center gap-2 truncate">
           <span className="text-on-surface-variant text-sm font-medium">Workspace</span>
           <span className="material-symbols-outlined text-[16px] text-outline-variant">chevron_right</span>
-          <span className="text-on-surface text-sm font-bold truncate">Q3 Revenue Analysis</span>
+          <span className="text-on-surface text-sm font-bold truncate">Current Session</span>
         </div>
       </div>
 

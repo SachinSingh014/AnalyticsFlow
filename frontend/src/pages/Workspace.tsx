@@ -1,29 +1,94 @@
 import React, { useState } from 'react';
+import ReactMarkdown from 'react-markdown';
 import ActiveContextPanel from '../components/context/ActiveContextPanel';
 import ChatComposer from '../components/chat/ChatComposer';
 
+interface Message {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+class ErrorBoundary extends React.Component<{children: React.ReactNode}, {hasError: boolean, error: any}> {
+  constructor(props: {children: React.ReactNode}) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+  static getDerivedStateFromError(error: any) {
+    return { hasError: true, error };
+  }
+  render() {
+    if (this.state.hasError) {
+      return <div className="p-4 text-error bg-error-container rounded-lg">Render Error: {this.state.error?.message}</div>;
+    }
+    return this.props.children;
+  }
+}
+
 const Workspace = () => {
   const [isContextOpen, setIsContextOpen] = useState(true);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [whiteboard, setWhiteboard] = useState<any>(null);
+
+  const handleSubmit = async (text: string) => {
+    const newMessage: Message = { role: 'user', content: text };
+    setMessages(prev => [...prev, newMessage]);
+    setIsLoading(true);
+
+    try {
+      const res = await fetch('http://localhost:8000/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: 'user_sachin_7749',
+          message: text,
+          session_id: sessionId
+        })
+      });
+      
+      const data = await res.json();
+      if (data.session_id && !sessionId) {
+        setSessionId(data.session_id);
+      }
+      if (data.whiteboard) {
+        setWhiteboard(data.whiteboard);
+      }
+      
+      setMessages(prev => [...prev, { role: 'assistant', content: data.response }]);
+    } catch (err) {
+      console.error(err);
+      setMessages(prev => [...prev, { role: 'assistant', content: "Error connecting to backend API." }]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   return (
     <>
       {/* WORKSPACE SECONDARY BANNER / STATUS STRIP */}
       <div className="px-6 py-2.5 bg-surface-container-low/70 border-b border-outline-variant/40 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">
-          <h1 className="font-headline-sm text-sm sm:text-base font-bold text-on-surface">Q3 Regional Revenue Analysis</h1>
-          <span className="font-label-sm text-[10px] px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-mono font-medium">SESSION #8492</span>
+          <h1 className="font-headline-sm text-sm sm:text-base font-bold text-on-surface truncate max-w-[400px]">
+            {whiteboard?.current_goal || "New Analytical Session"}
+          </h1>
+          <span className="font-label-sm text-[10px] px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-mono font-medium">
+            {sessionId ? sessionId.split('_')[1]?.toUpperCase() || sessionId : "NO SESSION"}
+          </span>
           
-          <div className="hidden md:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-container-lowest border border-outline-variant/50 text-[11px] font-label-sm text-on-surface-variant">
-            <span className="material-symbols-outlined text-[14px] text-tertiary">table_chart</span>
-            <span className="font-semibold text-on-surface">sales_data_q3.xlsx</span>
-            <span className="text-on-surface-variant/70">· 2.4 MB</span>
-          </div>
+          {whiteboard?.active_datasets?.length > 0 && (
+            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-container-lowest border border-outline-variant/50 text-[11px] font-label-sm text-on-surface-variant">
+              <span className="material-symbols-outlined text-[14px] text-tertiary">table_chart</span>
+              <span className="font-semibold text-on-surface">{whiteboard.active_datasets.length} Datasets loaded</span>
+            </div>
+          )}
         </div>
         
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed text-xs font-label-sm font-semibold">
-            <span className="w-1.5 h-1.5 rounded-full bg-tertiary animate-ping"></span>
-            <span>DuckDB Kernel Ready</span>
+            {isLoading && <span className="w-1.5 h-1.5 rounded-full bg-tertiary animate-ping"></span>}
+            {!isLoading && <span className="w-1.5 h-1.5 rounded-full bg-tertiary"></span>}
+            <span>{isLoading ? "Analyzing..." : "Kernel Ready"}</span>
           </div>
           <button 
             onClick={() => setIsContextOpen(!isContextOpen)}
@@ -36,183 +101,89 @@ const Workspace = () => {
       </div>
 
       {/* MAIN SCROLLABLE CONTENT BODY WITH RIGHT DRAWER */}
-      <div className="flex-1 flex overflow-hidden relative h-[calc(100vh-105px)]">
+      <div className="flex-1 flex overflow-hidden h-[calc(100vh-105px)]">
         
-        {/* SCROLLABLE CHAT & SYNTHESIS FEED */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar px-4 sm:px-8 py-6 space-y-6 pb-36">
-          <div className="max-w-[880px] mx-auto space-y-6">
-            
-            {/* USER QUERY BUBBLE */}
-            <div className="flex justify-end w-full">
-              <div className="max-w-[90%] sm:max-w-[78%] rounded-2xl p-4 bg-surface-container-lowest border border-outline-variant/60 shadow-xs flex flex-col gap-2.5">
-                <div className="flex items-center justify-between text-xs pb-1 border-b border-surface-container">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-primary"></span>
-                    <span className="font-semibold text-primary">Dr. Elena Vance</span>
-                  </div>
-                  <span className="font-label-sm text-[11px] text-on-surface-variant">10:42 AM</span>
+        {/* CHAT FEED WRAPPER */}
+        <div className="flex-1 flex flex-col relative min-w-0">
+          {/* SCROLLABLE CHAT & SYNTHESIS FEED */}
+          <div className="flex-1 overflow-y-auto custom-scrollbar px-4 sm:px-8 py-6 space-y-6 pb-36">
+            <div className="max-w-[880px] mx-auto space-y-6">
+              {messages.length === 0 && (
+                <div className="flex flex-col items-center justify-center h-full pt-20 text-on-surface-variant/50">
+                  <span className="material-symbols-outlined text-[48px] mb-4">forum</span>
+                  <p>Send a message to start the analysis.</p>
                 </div>
-                <p className="text-xs sm:text-sm text-on-surface leading-relaxed">
-                  Compare Q3 sales performance by region against our initial projections and break down revenue contributions by sales representative. Provide visual charts and exportable summary artifacts.
-                </p>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-container-low border border-outline-variant/40 text-[11px] font-label-sm text-on-surface font-medium">
-                    <span className="material-symbols-outlined text-[14px] text-primary">attach_file</span> sales_data_q3.xlsx
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-container-low border border-outline-variant/40 text-[11px] font-label-sm text-on-surface font-medium">
-                    <span className="material-symbols-outlined text-[14px] text-primary">picture_as_pdf</span> q3_regional_targets.pdf
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* AGENT WORKFLOW & REASONING TRACE */}
-            <div className="w-full rounded-xl bg-surface-container-low border border-outline-variant/50 p-4 shadow-xs">
-              <div className="flex items-center justify-between pb-3 border-b border-outline-variant/30">
-                <div className="flex items-center gap-2.5">
-                  <div className="relative flex h-2.5 w-2.5">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary"></span>
-                  </div>
-                  <span className="font-headline-sm text-xs font-bold text-on-surface tracking-wide uppercase">AnalyticsFlow Multi-Agent Pipeline</span>
-                </div>
-                <span className="font-label-sm text-[11px] text-on-surface-variant font-mono">Elapsed: 3.42s · 4 Nodes Synced</span>
-              </div>
+              )}
               
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-3">
-                <div className="flex items-start gap-2.5 p-2 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs">
-                  <span className="material-symbols-outlined text-[16px] text-tertiary mt-0.5 shrink-0">check_circle</span>
-                  <div className="min-w-0">
-                    <span className="font-semibold text-on-surface">Interaction Agent:</span>
-                    <p className="text-on-surface-variant text-[11px] leading-snug">Parsed query variance & generated prompt vectors</p>
+              {messages.map((msg, idx) => (
+                msg.role === 'user' ? (
+                  <div key={idx} className="flex justify-end w-full">
+                    <div className="max-w-[90%] sm:max-w-[78%] rounded-2xl p-4 bg-surface-container-lowest border border-outline-variant/60 shadow-xs flex flex-col gap-2.5">
+                      <div className="flex items-center justify-between text-xs pb-1 border-b border-surface-container">
+                        <div className="flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-primary"></span>
+                          <span className="font-semibold text-primary">Dr. Elena Vance</span>
+                        </div>
+                      </div>
+                      <p className="text-xs sm:text-sm text-on-surface leading-relaxed whitespace-pre-wrap">
+                        {msg.content}
+                      </p>
+                    </div>
                   </div>
-                </div>
-                
-                <div className="flex items-start gap-2.5 p-2 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs">
-                  <span className="material-symbols-outlined text-[16px] text-tertiary mt-0.5 shrink-0">check_circle</span>
-                  <div className="min-w-0">
-                    <span className="font-semibold text-on-surface">Data Strategist:</span>
-                    <p className="text-on-surface-variant text-[11px] leading-snug">Normalized schema (12 cols, 8,420 rows indexed)</p>
+                ) : (
+                  <div key={idx} className="w-full space-y-5">
+                    <div className="w-full rounded-xl bg-surface-container-low border border-outline-variant/50 p-4 shadow-xs">
+                      <div className="flex items-center gap-2.5 mb-2 pb-2 border-b border-outline-variant/30">
+                        <div className="relative flex h-2.5 w-2.5">
+                          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary"></span>
+                        </div>
+                        <span className="font-headline-sm text-xs font-bold text-on-surface tracking-wide uppercase">AnalyticsFlow</span>
+                      </div>
+                      <div className="text-xs sm:text-sm text-on-surface leading-relaxed overflow-hidden">
+                        <ErrorBoundary>
+                          <div className="prose prose-sm max-w-none prose-p:leading-relaxed prose-pre:bg-surface-container prose-pre:text-on-surface prose-headings:font-headline-sm prose-a:text-primary">
+                            <ReactMarkdown>
+                              {String(msg.content || "").split('\n').map((line) => {
+                                if (line.includes('scratch\\charts\\') || line.includes('scratch/charts/')) {
+                                  const match = line.match(/chart_[a-zA-Z0-9_-]+\.png/);
+                                  if (match) {
+                                    const filename = match[0];
+                                    const url = `http://localhost:8000/charts/${filename}`;
+                                    return `![Generated Chart](${url})\n\n*source: ${filename}*`;
+                                  }
+                                }
+                                return line;
+                              }).join('\n')}
+                            </ReactMarkdown>
+                          </div>
+                        </ErrorBoundary>
+                      </div>
+                    </div>
                   </div>
-                </div>
-                
-                <div className="flex items-start gap-2.5 p-2 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs">
-                  <span className="material-symbols-outlined text-[16px] text-primary mt-0.5 shrink-0">cached</span>
-                  <div className="min-w-0">
-                    <span className="font-semibold text-primary">Code Executor:</span>
-                    <p className="text-on-surface-variant text-[11px] leading-snug">Aggregated DuckDB variance by <code className="bg-surface-container px-1 rounded text-primary">region, rep_id</code></p>
-                  </div>
-                </div>
-                
-                <div className="flex items-start gap-2.5 p-2 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs">
-                  <span className="material-symbols-outlined text-[16px] text-tertiary mt-0.5 shrink-0">check_circle</span>
-                  <div className="min-w-0">
-                    <span className="font-semibold text-on-surface">Validation Agent:</span>
-                    <p className="text-on-surface-variant text-[11px] leading-snug">Confidence check &gt; 99% (0 anomalies detected)</p>
-                  </div>
-                </div>
-              </div>
-            </div>
+                )
+              ))}
 
-            {/* ASSISTANT COMPREHENSIVE RESPONSE */}
-            <div className="w-full space-y-5">
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 text-[11px] font-label-sm text-primary uppercase tracking-wider font-semibold">
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary"></span>
-                  <span>Synthesized Brief · Q3 Execution</span>
-                </div>
-                <h2 className="font-headline-lg text-xl sm:text-2xl text-on-surface font-bold tracking-tight">
-                  Q3 Revenue Analysis & Regional Performance
-                </h2>
-                <p className="text-xs sm:text-sm text-on-surface leading-relaxed">
-                  Consolidated evaluation of enterprise revenue streams against target benchmarks for the third quarter. The organization attained <span className="font-semibold text-primary">$2.45M total closed volume</span>, surpassing organizational baseline expectations by <span className="text-tertiary font-semibold">+14.2%</span>, with significant divergence across territory clusters.
-                </p>
-              </div>
-
-              {/* Bento Metric Highlight Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                <div className="bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/50 shadow-xs flex flex-col justify-between">
-                  <span className="text-[11px] font-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">Total Closed Rev</span>
-                  <div className="my-2">
-                    <span className="font-headline-md text-2xl font-bold text-on-surface tracking-tight">$2,450,000</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-tertiary font-label-sm text-xs font-semibold">
-                    <span className="material-symbols-outlined text-[15px]">trending_up</span>
-                    <span>+14.2% vs Q3 target</span>
+              {isLoading && (
+                <div className="w-full">
+                  <div className="max-w-[120px] rounded-2xl p-4 bg-surface-container-low border border-outline-variant/50 shadow-xs flex items-center justify-center">
+                    <div className="flex gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-primary animate-bounce"></span>
+                      <span className="w-2 h-2 rounded-full bg-primary animate-bounce" style={{ animationDelay: '0.1s' }}></span>
+                      <span className="w-2 h-2 rounded-full bg-primary animate-bounce" style={{ animationDelay: '0.2s' }}></span>
+                    </div>
                   </div>
                 </div>
-                
-                <div className="bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/50 shadow-xs flex flex-col justify-between">
-                  <span className="text-[11px] font-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">Dominant Territory</span>
-                  <div className="my-2">
-                    <span className="font-headline-md text-2xl font-bold text-on-surface tracking-tight">North America</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-primary font-label-sm text-xs font-semibold">
-                    <span className="material-symbols-outlined text-[15px]">military_tech</span>
-                    <span>$1.50M closed (61.2%)</span>
-                  </div>
-                </div>
-                
-                <div className="bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/50 shadow-xs flex flex-col justify-between">
-                  <span className="text-[11px] font-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">Primary Growth Vector</span>
-                  <div className="my-2">
-                    <span className="font-headline-md text-2xl font-bold text-on-surface tracking-tight">Enterprise Tier</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-on-surface-variant font-label-sm text-xs font-medium">
-                    <span className="material-symbols-outlined text-[15px] text-tertiary">domain</span>
-                    <span>ACV surge of +28% QoQ</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Visual Analytics Card (Interactive Bar Chart placeholder) */}
-              <div className="w-full bg-surface-container-lowest rounded-xl p-5 border border-outline-variant/50 shadow-xs space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-surface-container">
-                  <div>
-                    <h3 className="font-headline-sm text-base font-bold text-on-surface">Regional Revenue vs Target (Q3 2024)</h3>
-                  </div>
-                </div>
-                <div className="w-full h-60 bg-surface flex items-center justify-center text-on-surface-variant text-sm border border-outline-variant/30 rounded-lg">
-                  [Interactive Chart Placeholder]
-                </div>
-              </div>
-
-              {/* Structured Data Table Card */}
-              <div className="w-full bg-surface-container-lowest rounded-xl p-5 border border-outline-variant/50 shadow-xs space-y-3">
-                <div className="flex items-center justify-between pb-2 border-b border-surface-container">
-                  <span className="font-headline-sm text-sm sm:text-base font-bold text-on-surface">Sales Representative Matrix</span>
-                </div>
-                <div className="overflow-x-auto w-full">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead>
-                      <tr className="bg-surface-container-low text-[11px] font-label-md text-on-surface-variant uppercase tracking-wider border-y border-outline-variant/40">
-                        <th className="py-2.5 px-3 font-semibold">Sales Rep</th>
-                        <th className="py-2.5 px-3 font-semibold text-right">Actual Closed</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-outline-variant/30">
-                      <tr className="hover:bg-surface-container-low/60 transition-colors">
-                        <td className="py-2.5 px-3 font-medium text-on-surface">Sarah Jenkins</td>
-                        <td className="py-2.5 px-3 text-right font-mono font-bold text-on-surface">$615,000</td>
-                      </tr>
-                      <tr className="hover:bg-surface-container-low/60 transition-colors">
-                        <td className="py-2.5 px-3 font-medium text-on-surface">Marcus Lindqvist</td>
-                        <td className="py-2.5 px-3 text-right font-mono font-bold text-on-surface">$485,000</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+              )}
               
             </div>
           </div>
+
+          {/* MODERN CHAT INPUT COMPOSER */}
+          <ChatComposer onSubmit={handleSubmit} isLoading={isLoading} />
         </div>
 
         {/* RIGHT SIDE ANALYTICAL CONTEXT INSPECTOR */}
-        <ActiveContextPanel isOpen={isContextOpen} onClose={() => setIsContextOpen(false)} />
-        
-        {/* MODERN CHAT INPUT COMPOSER */}
-        <ChatComposer />
+        <ActiveContextPanel isOpen={isContextOpen} onClose={() => setIsContextOpen(false)} whiteboard={whiteboard} />
       </div>
     </>
   );

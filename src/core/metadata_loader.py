@@ -13,10 +13,10 @@ from src.core.connections import get_mongo_db
 logger = logging.getLogger(__name__)
 
 
-def get_inverted_column_index() -> dict[str, list[str]]:
+def get_inverted_column_index(user_id: str = None) -> dict[str, list[str]]:
     """
     Builds a reverse lookup dictionary mapping normalized column names to the
-    list of dataset filenames that contain them.
+    list of dataset filenames that contain them, scoped to user_id.
 
     Reads all documents in the MongoDB `dataset_metadata` collection.
 
@@ -27,7 +27,12 @@ def get_inverted_column_index() -> dict[str, list[str]]:
     try:
         db  = get_mongo_db()
         col = db["dataset_metadata"]
-        for doc in col.find({}, {"_id": 0, "filename": 1, "structural_metadata": 1}):
+        
+        query = {}
+        if user_id:
+            query = {"$or": [{"user_id": user_id}, {"user_id": {"$exists": False}}]}
+            
+        for doc in col.find(query, {"_id": 0, "filename": 1, "structural_metadata": 1}):
             dataset_file = doc.get("filename")
             if not dataset_file:
                 continue

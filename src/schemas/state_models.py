@@ -11,6 +11,12 @@ class WhiteboardState(BaseModel):
     """
     The Analytical State Whiteboard — a strictly typed JSON object.
     Fixed slots prevent bloat. Agents overwrite, never append freely.
+
+    Dataset Isolation Model (pointer-based):
+      - active_datasets: list of dataset_ids that THIS session has explicitly loaded.
+        These are the ONLY datasets agents are allowed to query.
+      - dataset_id_to_filename: lookup map so agents can resolve a dataset_id
+        to its physical filename when needed (e.g. for DuckDB file path).
     """
     current_goal: Optional[str] = Field(
         default=None,
@@ -18,7 +24,11 @@ class WhiteboardState(BaseModel):
     )
     active_datasets: List[str] = Field(
         default_factory=list,
-        description="List of dataset IDs or filenames currently being queried."
+        description="List of dataset_ids explicitly loaded into this chat session. Acts as the session-scoped access control list."
+    )
+    dataset_id_to_filename: Dict[str, str] = Field(
+        default_factory=dict,
+        description="Lookup map: dataset_id → physical filename. Populated by ContextHydrator. Used by agents to resolve IDs to files."
     )
     applied_filters: Dict[str, Any] = Field(
         default_factory=dict,
@@ -40,8 +50,8 @@ class WhiteboardState(BaseModel):
     active_dataset_metadata: Dict[str, Any] = Field(
         default_factory=dict,
         description=(
-            "Cache of loaded metadata objects keyed by filename. "
-            "Populated by the Supervisor on first encounter. Prevents repeated DB reads."
+            "Cache of loaded metadata objects keyed by dataset_id. "
+            "Populated by ContextHydrator on first encounter. Prevents repeated DB reads."
         )
     )
 

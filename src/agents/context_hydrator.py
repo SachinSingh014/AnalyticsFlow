@@ -60,12 +60,17 @@ def context_hydrator_node(state: AgentState) -> AgentState:
 
     print(f"[ContextHydrator] Resolving concepts: {extracted_concepts}")
 
-    # ── Load lookup structures ────────────────────────────────────────────────
-    registry       = get_dataset_registry()        # alias → filename
-    inverted_index = get_inverted_column_index()   # column_name → [filename, ...]
+    # Extract user_id to scope the search
+    user_id = state.get("user_id")
 
-    # ── Accumulate resolved datasets and blockers ─────────────────────────────
-    resolved_datasets: set[str] = set(whiteboard.active_datasets)
+    # ── Load lookup structures ────────────────────────────────────────────────
+    registry       = get_dataset_registry(user_id=user_id)        # alias → {dataset_id, filename}
+    inverted_index = get_inverted_column_index(user_id=user_id)   # column_name → [filename, ...]
+
+    # ── Accumulate resolved dataset_ids, filenames, and blockers ─────────────
+    resolved_dataset_ids: set[str] = set(whiteboard.active_datasets)
+    # Carry forward existing id→filename mappings so we don't lose prior context
+    id_to_filename: dict[str, str] = dict(whiteboard.dataset_id_to_filename or {})
     blockers: list[str] = []
 
     for concept in extracted_concepts:
@@ -73,33 +78,45 @@ def context_hydrator_node(state: AgentState) -> AgentState:
 
         # ── Priority 1: Exact alias match in MongoDB registry ─────────────────
         if concept_lower in registry:
-            filename = registry[concept_lower]
-            resolved_datasets.add(filename)
-            print(f"[ContextHydrator] '{concept}' → '{filename}' (registry alias match)")
+            entry     = registry[concept_lower]  # {dataset_id, filename}
+            ds_id     = entry.get("dataset_id") or entry.get("filename")  # fallback to filename for legacy
+            filename  = entry.get("filename", ds_id)
+            resolved_dataset_ids.add(ds_id)
+            id_to_filename[ds_id] = filename
+            print(f"[ContextHydrator] '{concept}' → dataset_id='{ds_id}' filename='{filename}' (registry alias match)")
             continue
 
         # ── Priority 1b: Partial alias substring match ────────────────────────
         # Handles cases like "system design document" matching alias "system design"
-        partial_alias_matches: dict[str, str] = {}  # filename → matched_alias
-        for alias, fname in registry.items():
+        partial_alias_matches: dict[str, dict] = {}  # ds_id → {dataset_id, filename, matched_alias}
+        for alias, entry in registry.items():
             if alias in concept_lower or concept_lower in alias:
-                partial_alias_matches[fname] = alias
+                ds_id = entry.get("dataset_id") or entry.get("filename")
+                partial_alias_matches[ds_id] = {**entry, "matched_alias": alias}
 
         if len(partial_alias_matches) == 1:
-            filename = list(partial_alias_matches.keys())[0]
-            matched_alias = list(partial_alias_matches.values())[0]
-            resolved_datasets.add(filename)
-            print(f"[ContextHydrator] '{concept}' → '{filename}' (partial alias match: '{matched_alias}')")
+            ds_id    = list(partial_alias_matches.keys())[0]
+            match    = list(partial_alias_matches.values())[0]
+            filename = match.get("filename", ds_id)
+            resolved_dataset_ids.add(ds_id)
+            id_to_filename[ds_id] = filename
+            print(f"[ContextHydrator] '{concept}' → dataset_id='{ds_id}' (partial alias match: '{match['matched_alias']}')")
             continue
 
         # ── Priority 2 & 3: Column name lookup in Inverted Index ──────────────
         matching_datasets = inverted_index.get(concept_lower, [])
 
         if len(matching_datasets) == 1:
-            # Unambiguous: column exists in exactly one dataset
+            # Unambiguous: column exists in exactly one dataset (inverted index gives filenames)
             filename = matching_datasets[0]
-            resolved_datasets.add(filename)
-            print(f"[ContextHydrator] '{concept}' → '{filename}' (column index, unambiguous)")
+            # Look up the dataset_id for this filename from the registry
+            ds_id = next(
+                (e.get("dataset_id") or filename for e in registry.values() if e.get("filename") == filename),
+                filename  # fallback: use filename itself if no dataset_id in registry
+            )
+            resolved_dataset_ids.add(ds_id)
+            id_to_filename[ds_id] = filename
+            print(f"[ContextHydrator] '{concept}' → dataset_id='{ds_id}' (column index, unambiguous)")
 
         elif len(matching_datasets) > 1:
             # Ambiguous: same column name exists in multiple datasets — set blocker
@@ -135,8 +152,14 @@ def context_hydrator_node(state: AgentState) -> AgentState:
             if len(fuzzy_matches) == 1:
                 filename = list(fuzzy_matches.keys())[0]
                 matched_cols = list(list(fuzzy_matches.values())[0])
-                resolved_datasets.add(filename)
-                print(f"[ContextHydrator] '{concept}' → '{filename}' (fuzzy match via columns: {matched_cols})")
+                # Look up the dataset_id for this filename
+                ds_id = next(
+                    (e.get("dataset_id") or filename for e in registry.values() if e.get("filename") == filename),
+                    filename
+                )
+                resolved_dataset_ids.add(ds_id)
+                id_to_filename[ds_id] = filename
+                print(f"[ContextHydrator] '{concept}' → dataset_id='{ds_id}' (fuzzy match via columns: {matched_cols})")
 
             elif len(fuzzy_matches) > 1:
                 dataset_list = ", ".join(fuzzy_matches.keys())
@@ -154,8 +177,11 @@ def context_hydrator_node(state: AgentState) -> AgentState:
     # ── Update the whiteboard ─────────────────────────────────────────────────
     wb_dict = whiteboard.model_dump()
 
-    # Inject resolved datasets
-    wb_dict["active_datasets"] = list(resolved_datasets)
+    # Inject resolved dataset_ids (the session-scoped access control list)
+    wb_dict["active_datasets"] = list(resolved_dataset_ids)
+
+    # Inject the id→filename lookup map so agents can resolve filenames
+    wb_dict["dataset_id_to_filename"] = id_to_filename
 
     # Inject any ambiguity blockers (join multiple into one message)
     if blockers:
@@ -166,21 +192,22 @@ def context_hydrator_node(state: AgentState) -> AgentState:
             if existing_blocker else all_blockers
         )
 
-    # Pre-hydrate metadata for newly resolved datasets
+    # Pre-hydrate metadata keyed by dataset_id (not filename)
     metadata_cache: dict = dict(wb_dict.get("active_dataset_metadata") or {})
-    for filename in wb_dict["active_datasets"]:
-        if filename not in metadata_cache:
+    for ds_id in wb_dict["active_datasets"]:
+        if ds_id not in metadata_cache:
+            filename = id_to_filename.get(ds_id, ds_id)
             meta = load_dataset_metadata(filename)
             if meta:
-                metadata_cache[filename] = meta
-                print(f"[ContextHydrator] Pre-loaded metadata for '{filename}'")
+                metadata_cache[ds_id] = meta
+                print(f"[ContextHydrator] Pre-loaded metadata for dataset_id='{ds_id}' (file: '{filename}')")
 
     wb_dict["active_dataset_metadata"] = metadata_cache
     new_whiteboard = WhiteboardState(**wb_dict)
 
     print(
-        f"[ContextHydrator] Resolved active_datasets: {wb_dict['active_datasets']} | "
-        f"Blockers: {'yes' if blockers else 'none'}"
+        f"[ContextHydrator] Resolved active_datasets (IDs): {wb_dict['active_datasets']} | "
+        f"id→filename: {id_to_filename} | Blockers: {'yes' if blockers else 'none'}"
     )
 
     return {"whiteboard": new_whiteboard}

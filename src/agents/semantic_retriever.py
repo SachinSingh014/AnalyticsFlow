@@ -215,6 +215,32 @@ def semantic_retriever_node(state: AgentState) -> AgentState:
     logger.info(f"SemanticRetriever: Goal='{goal}' | Dataset={dataset_id} | top_k={top_k}")
     print(f"[SemanticRetriever] Searching '{dataset_filename}' ({dataset_id}) for: {goal[:80]}")
 
+    # ── ACCESS CONTROL: Enforce session-scoped dataset isolation ──────────────
+    # The whiteboard.active_datasets is the ONLY source of truth for what
+    # this session is allowed to query. Reject any dataset_id not in it.
+    allowed_dataset_ids = whiteboard.active_datasets or []
+    if dataset_id and dataset_id not in allowed_dataset_ids:
+        logger.error(
+            f"SemanticRetriever: BLOCKED — dataset_id '{dataset_id}' is not in this "
+            f"session's active_datasets: {allowed_dataset_ids}"
+        )
+        print(f"[SemanticRetriever] ⛔ ACCESS DENIED: '{dataset_id}' not in session active_datasets.")
+        wb_dict = whiteboard.model_dump()
+        wb_dict["current_blockers"] = (
+            f"Access denied: dataset '{dataset_id}' has not been loaded into this chat session. "
+            "The user must explicitly reference the dataset in this conversation first."
+        )
+        wb_dict["status"] = "planning"
+        return {
+            "whiteboard": WhiteboardState(**wb_dict),
+            "payload": SemanticRetrieverToSupervisorPayload(
+                status="failure",
+                analytical_goal=goal,
+                error_details=f"Session isolation violation: dataset_id '{dataset_id}' not authorized for this session.",
+            ),
+            "action_type": "supervisor_loop",
+        }
+
     # ── Phase 1: Retrieve chunks from local Qdrant ────────────────────────────
     try:
         nodes = rag_query(text=goal, dataset_id=dataset_id, top_k=top_k)

@@ -98,7 +98,7 @@ _KNOWN_DATASET_SCHEMAS = {
 }
 
 
-def _get_dataset_metadata(dataset_references: list[str]) -> dict:
+def _get_dataset_metadata(dataset_references: list[str], id_to_filename: dict) -> dict:
     """
     Look up the schema for each requested dataset.
     Returns a dict of {filename: schema} for known files.
@@ -106,18 +106,18 @@ def _get_dataset_metadata(dataset_references: list[str]) -> dict:
     """
     metadata = {}
     for ref in dataset_references:
+        # Resolve dataset_id to filename if needed
+        resolved_ref = id_to_filename.get(ref, ref)
         # Normalize: match by basename regardless of path
-        basename = os.path.basename(ref)
+        basename = os.path.basename(resolved_ref)
         if basename in _KNOWN_DATASET_SCHEMAS:
             metadata[basename] = _KNOWN_DATASET_SCHEMAS[basename]
         else:
             metadata[basename] = {
                 "type": "unknown",
-                "summary": f"No schema metadata available for '{basename}'. Cannot make specific recommendations."
+                "summary": f"No schema metadata available for '{basename}' (ID: {ref}). Cannot make specific recommendations."
             }
-    # If no references provided, return all known datasets
-    if not dataset_references:
-        metadata = _KNOWN_DATASET_SCHEMAS
+    # If no references provided, return nothing rather than everything (enforce isolation)
     return metadata
 
 
@@ -201,7 +201,8 @@ def data_strategist_node(state: AgentState) -> AgentState:
         memory_context = "No historical context provided."
 
     # ── Load metadata for the requested datasets ─────────────────────────────
-    dataset_metadata = _get_dataset_metadata(dataset_refs)
+    id_to_filename = whiteboard.dataset_id_to_filename if whiteboard else {}
+    dataset_metadata = _get_dataset_metadata(dataset_refs, id_to_filename)
     metadata_str     = json.dumps(dataset_metadata, indent=2)
 
     # ─────────────────────────────────────────────────────────────────────────

@@ -146,7 +146,7 @@ def sync_metadata():
             registry_col.delete_many({"filename": name})
             
             # Insert new aliases
-            registry_docs = [{"alias": a, "filename": name} for a in aliases]
+            registry_docs = [{"alias": a, "filename": name, "dataset_id": dataset_id} for a in aliases]
             if registry_docs:
                 registry_col.insert_many(registry_docs)
                 logging.info(f"Registered {len(aliases)} aliases for '{name}': {aliases}")

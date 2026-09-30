@@ -1,3 +1,4 @@
+from src.core.config import get_agent_config
 import os
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
@@ -43,8 +44,11 @@ def formatter_node(state: AgentState) -> AgentState:
         
     # Initialize the Groq model
     llm = ChatGroq(
-        model="openai/gpt-oss-20b", 
-        temperature=0.7, # A bit of temperature for natural language formulation
+        model=get_agent_config("formatter")["model"],
+        temperature=get_agent_config("formatter")["temperature"],
+        max_tokens=get_agent_config("formatter")["max_tokens"],
+        
+        
         api_key=os.environ.get("GROQ_API_KEY_FORMATTER"),
     )
     

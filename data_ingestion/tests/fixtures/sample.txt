@@ -1,0 +1,2 @@
+The main purpose of the system is to provide a complete, production-quality RAG ingestion layer that operates 100% on-device. 
+It supports PDF, TXT, and Excel formats without relying on any cloud API.

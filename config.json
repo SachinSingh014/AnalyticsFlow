@@ -1,0 +1,54 @@
+{
+    "provider": {
+        "type": "api",
+        "runtime": "groq"
+    },
+    "web_search_enabled": false,
+    "agents": {
+        "supervisor": {
+            "model": "openai/gpt-oss-120b",
+            "temperature": 0,
+            "max_tokens": 2500
+        },
+        "interaction": {
+            "model": "openai/gpt-oss-20b",
+            "temperature": 0,
+            "max_tokens": 800
+        },
+        "data_strategist": {
+            "model": "qwen/qwen3.8-27b",
+            "temperature": 0,
+            "max_tokens": 800
+        },
+        "code_executor": {
+            "model": "openai/gpt-oss-120b",
+            "temperature": 0,
+            "max_tokens": 1500
+        },
+        "semantic_retriever": {
+            "model": "openai/gpt-oss-120b",
+            "temperature": 0,
+            "max_tokens": 4096
+        },
+        "memory_manager": {
+            "model": "openai/gpt-oss-20b",
+            "temperature": 0.1,
+            "max_tokens": 4096
+        },
+        "report_agent": {
+            "model": "openai/gpt-oss-20b",
+            "temperature": 0.3,
+            "max_tokens": 8192
+        },
+        "validator": {
+            "model": "openai/gpt-oss-120b",
+            "temperature": 0,
+            "max_tokens": 4096
+        },
+        "formatter": {
+            "model": "qwen/qwen3.8-27b",
+            "temperature": 0.7,
+            "max_tokens": 800
+        }
+    }
+}

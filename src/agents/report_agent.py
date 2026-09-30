@@ -1,3 +1,4 @@
+from src.core.config import get_agent_config
 # -*- coding: utf-8 -*-
 """
 src/agents/report_agent.py
@@ -177,8 +178,11 @@ VERBATIM from the Validated Facts above."""
 
     # ── Call LLM with structured output ──────────────────────────────────────
     llm = ChatGroq(
-        model="openai/gpt-oss-20b",
-        temperature=0.3,  # Low temperature: preserve fact accuracy
+        model=get_agent_config("report_agent")["model"],
+        temperature=get_agent_config("report_agent")["temperature"],
+        max_tokens=get_agent_config("report_agent")["max_tokens"],
+        
+        
         api_key=os.environ.get("GROQ_API_KEY_FORMATTER"),  # Reuse formatter key
     )
 

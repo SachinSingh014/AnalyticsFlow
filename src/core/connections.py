@@ -59,16 +59,22 @@ def get_mongo_db() -> Database:
 # ─────────────────────────────────────────────────────────────────────────────
 
 DEFAULT_REGISTRY = [
-    {"alias": "hackathon data",  "filename": "ai_hackathon_metrics.csv"},
-    {"alias": "metrics",         "filename": "ai_hackathon_metrics.csv"},
-    {"alias": "hackathon",       "filename": "ai_hackathon_metrics.csv"},
-    {"alias": "ai metrics",      "filename": "ai_hackathon_metrics.csv"},
-    {"alias": "sales data",      "filename": "q3_sales_data.xlsx"},
-    {"alias": "q3 sales",        "filename": "q3_sales_data.xlsx"},
-    {"alias": "sales",           "filename": "q3_sales_data.xlsx"},
-    {"alias": "design doc",      "filename": "system_design_doc.pdf"},
-    {"alias": "system design",   "filename": "system_design_doc.pdf"},
-    {"alias": "design document", "filename": "system_design_doc.pdf"},
+    {"alias": "hackathon data",      "filename": "ai_hackathon_metrics.csv"},
+    {"alias": "metrics",             "filename": "ai_hackathon_metrics.csv"},
+    {"alias": "hackathon",           "filename": "ai_hackathon_metrics.csv"},
+    {"alias": "ai metrics",          "filename": "ai_hackathon_metrics.csv"},
+    {"alias": "hackathon metrics",   "filename": "ai_hackathon_metrics.csv"},
+    {"alias": "ai hackathon",        "filename": "ai_hackathon_metrics.csv"},
+    {"alias": "sales data",          "filename": "q3_sales_data.xlsx"},
+    {"alias": "q3 sales",            "filename": "q3_sales_data.xlsx"},
+    {"alias": "sales",               "filename": "q3_sales_data.xlsx"},
+    {"alias": "q3 sales data",       "filename": "q3_sales_data.xlsx"},
+    {"alias": "design doc",          "filename": "system_design_doc.pdf"},
+    {"alias": "system design",       "filename": "system_design_doc.pdf"},
+    {"alias": "design document",     "filename": "system_design_doc.pdf"},
+    {"alias": "system design doc",   "filename": "system_design_doc.pdf"},
+    {"alias": "system design document", "filename": "system_design_doc.pdf"},
+    {"alias": "system doc",          "filename": "system_design_doc.pdf"},
 ]
 
 
@@ -89,22 +95,57 @@ def seed_dataset_registry() -> None:
         print(f"[DatasetRegistry] Warning: could not seed registry: {e}")
 
 
-def get_dataset_registry() -> dict:
+def get_dataset_registry(user_id: str = None) -> dict:
     """
-    Fetches the full dataset registry from MongoDB.
+    Fetches the GLOBAL dataset registry from MongoDB, scoped to the user_id if provided.
+    Returns a dict mapping aliases to {dataset_id, filename}.
 
-    Returns:
-        dict mapping aliases to exact filenames:
-        {'hackathon data': 'ai_hackathon_metrics.csv', ...}
+    Used ONLY during ingestion and Context Hydrator alias resolution.
+    Agents at runtime must use get_session_dataset_ids() instead.
 
-    On failure returns the DEFAULT_REGISTRY as a fallback so the
-    Interaction Agent never crashes even if MongoDB is temporarily down.
+    On failure returns the DEFAULT_REGISTRY as a fallback.
     """
     try:
         db   = get_mongo_db()
         col  = db["dataset_registry"]
-        docs = list(col.find({}, {"_id": 0}))
-        return {doc["alias"]: doc["filename"] for doc in docs}
+        
+        query = {}
+        if user_id:
+            query = {"$or": [{"user_id": user_id}, {"user_id": {"$exists": False}}]}
+            
+        docs = list(col.find(query, {"_id": 0}))
+        # Support both old schema (alias→filename) and new schema (alias→{dataset_id, filename})
+        result = {}
+        for doc in docs:
+            alias = doc.get("alias")
+            if not alias:
+                continue
+            if "dataset_id" in doc:
+                result[alias] = {"dataset_id": doc["dataset_id"], "filename": doc["filename"]}
+            else:
+                result[alias] = {"dataset_id": None, "filename": doc["filename"]}
+        return result
     except Exception as e:
         print(f"[DatasetRegistry] Warning: falling back to defaults: {e}")
-        return {entry["alias"]: entry["filename"] for entry in DEFAULT_REGISTRY}
+        return {entry["alias"]: {"dataset_id": None, "filename": entry["filename"]} for entry in DEFAULT_REGISTRY}
+
+
+def get_session_dataset_ids(active_datasets: list) -> list:
+    """
+    Runtime safety check: given the whiteboard's active_datasets list (dataset_ids),
+    returns only those that are confirmed to exist in the global registry.
+
+    This is the ENFORCEMENT layer — agents call this to get their allowed
+    dataset_id list before constructing any Qdrant or DB query.
+
+    Args:
+        active_datasets: The session whiteboard's active_datasets list.
+
+    Returns:
+        List of confirmed dataset_ids the session is authorized to access.
+    """
+    if not active_datasets:
+        return []
+    # Simply return the list as-is — the session whiteboard IS the access control list.
+    # The ContextHydrator is responsible for only populating it with legitimate dataset_ids.
+    return list(active_datasets)

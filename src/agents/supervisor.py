@@ -1,3 +1,4 @@
+from src.core.config import get_agent_config
 """
 src/agents/supervisor.py
 
@@ -25,9 +26,12 @@ from src.schemas.envelopes import (
     InteractionToSupervisorPayload,
     SupervisorDecision,
     SupervisorToDataStrategistPayload,
+    SupervisorToSemanticRetrieverPayload,
 )
 from src.core.middleware import capture_event
 from src.memory.global_store import fetch_global_memory, format_for_prompt as format_memory
+from src.memory.rolling_summary import fetch_summary, format_for_prompt as format_chat_memory
+from src.memory.sliding_window import fetch_recent_messages, format_for_prompt as format_sliding_window
 from src.memory.checkpointer import save_whiteboard
 from src.core.metadata_loader import load_dataset_metadata, format_metadata_for_prompt
 
@@ -52,7 +56,12 @@ You receive a structured analytical goal and must decide the SINGLE BEST next ac
    - The user explicitly asks for recommendations (e.g. 'What can I do with this data?').
    - The user asks for analysis but the User Context (Global Memory) has NO relevant historical guidance to inform your approach.
    Do NOT use this if the user has given a clear, specific analytical question AND the User Context already provides relevant guidance.
-5. **delegate_to_chart_tool**: Generate a chart from computed results. Use ONLY after the Code Executor has successfully produced numeric results in established_facts.
+5. **delegate_to_semantic_retriever**: Retrieve qualitative information from an unstructured document (PDF, text) via the local RAG system. Use when:
+   - The user is asking questions about the *content* of a document (e.g., "What does the policy say?", "Summarize the report.", "What are the main themes?").
+   - The active dataset is `data_type: unstructured_document`.
+   - You MUST supply the exact `dataset_id` from `active_dataset_metadata` and the `dataset_filename`.
+   - Do NOT use this for structured/tabular datasets — use `delegate_to_code_executor` instead.
+6. **delegate_to_chart_tool**: Generate a chart from computed results. Use ONLY after the Code Executor has successfully produced numeric results in established_facts.
    - YOU must decide the chart type (bar/line/scatter/pie/histogram/area).
    - YOU must extract the exact numbers from established_facts and populate the `data` list.
    - YOU must define `x_axis`, `y_axis`, and `title`. The tool cannot access the whiteboard itself.
@@ -83,8 +92,14 @@ Detected Constraints: {constraints}
 ## Current Status:
 {status}
 
-## User Context (from Global Memory):
+## User Context (from Global Memory — preferences across all sessions):
 {user_context}
+
+## Recent Chat History (Active Window):
+{sliding_window_context}
+
+## Chat Memory (compressed history of older evicted messages):
+{chat_memory_context}
 
 ## Decision Rules (follow in order every turn):
 0. [HIGHEST PRIORITY] MEMORY MANAGER TRIGGER — If the user's original_prompt is expressing a
@@ -112,7 +127,8 @@ Detected Constraints: {constraints}
 2. If `current_blockers` is set (non-null) -> you MUST immediately use `delegate_to_formatter` to surface the blocker to the user so they can clarify. You are FORBIDDEN from calling `update_whiteboard` when a blocker exists -- that causes an infinite loop.
 3. If the user is asking for recommendations OR the goal is broad/unclear AND the User Context has NO relevant historical guidance -> `delegate_to_data_strategist`.
 4. If the established_facts already contain Data Strategist recommendations AND no specific computation has been done yet -> `delegate_to_formatter` to present those recommendations to the user.
-5. If the user's goal is a specific, concrete analytical question (e.g. "calculate revenue", "compare regions") AND facts are not yet established -> `delegate_to_code_executor`.
+5. If the user's goal is a specific, concrete analytical question (e.g. "calculate revenue", "compare regions") AND the active dataset is structured/tabular AND facts are not yet established -> `delegate_to_code_executor`.
+5a. If the user's goal is a qualitative question about document content (e.g. "what does the doc say", "summarize", "what are the main themes") AND the active dataset is `data_type: unstructured_document` -> `delegate_to_semantic_retriever`. You MUST pass the `dataset_id` from `active_dataset_metadata[filename]["dataset_id"]` and the `dataset_filename`.
 6. If established_facts contain real computed results AND the result would benefit from a visualization (e.g. comparisons, rankings, trends) AND no chart exists yet -> `delegate_to_chart_tool`. Extract the exact numbers yourself from established_facts.
 7. If the user explicitly asked for a report/Word document AND established_facts are non-empty -> `delegate_to_report_agent`. Pass all facts, chart paths, and dataset names.
 8. If established_facts contain computed results AND (chart already generated OR no visualization needed) AND no report was requested -> `delegate_to_formatter`.
@@ -137,6 +153,11 @@ When building a `delegate_to_code_executor` payload:
      Instead, set `current_blockers` with a clear explanation and route to formatter.
   5. `required_columns` in `SupervisorToCodeExecutorPayload` must ONLY contain column names
      that appear verbatim in [Active Dataset Schemas].
+
+## SEMANTIC RETRIEVER ROUTING RULES:
+- When the active dataset has data_type: unstructured_document AND the user asks qualitative content questions: route to delegate_to_semantic_retriever.
+- You MUST look up dataset_id from active_dataset_metadata[filename]["dataset_id"] and pass it in the payload.
+- If dataset_id is missing, set a current_blockers and route to formatter.
 """
 
 # ---------------------------------------------------------
@@ -225,15 +246,26 @@ def supervisor_node(state: AgentState) -> AgentState:
 
     # --- Fetch Global Memory (MongoDB) ---
     # Hardcoded to the demo user for V1; will be replaced by session-based user_id later
-    raw_memory   = fetch_global_memory("user_sachin_7749")
-    user_context = format_memory(raw_memory)
+    raw_memory        = fetch_global_memory("user_sachin_7749")
+    user_context      = format_memory(raw_memory)
+
+    # --- Fetch Recent Messages (Layer 1 - Sliding Window) ---
+    recent_msgs       = fetch_recent_messages(session_id)
+    sliding_window_context = format_sliding_window(recent_msgs)
+
+    # --- Fetch Rolling Summary / Chat Memory (Layer 2) ---
+    chat_memory_doc   = fetch_summary(session_id)
+    chat_memory_context = format_chat_memory(chat_memory_doc)
 
     # --- Build the LLM with structured output ---
     # with_structured_output enforces the full SupervisorDecision schema at the
     # API level so the model cannot output conversational prose instead of JSON.
     llm = ChatGroq(
-        model="openai/gpt-oss-120b",
-        temperature=0.0,
+        model=get_agent_config("supervisor")["model"],
+        temperature=get_agent_config("supervisor")["temperature"],
+        max_tokens=get_agent_config("supervisor")["max_tokens"],
+        
+        
         api_key=os.environ.get("GROQ_API_KEY_SUPERVISOR"),
     ).with_structured_output(SupervisorDecision, method="json_mode")
 
@@ -251,6 +283,8 @@ def supervisor_node(state: AgentState) -> AgentState:
             established_facts   = json.dumps(established_facts),
             status              = whiteboard.status,
             user_context        = user_context,
+            sliding_window_context = sliding_window_context,
+            chat_memory_context = chat_memory_context,
             schema_instructions = schema_str,
         )),
         HumanMessage(content="Make your decision now."),
@@ -331,6 +365,20 @@ def supervisor_node(state: AgentState) -> AgentState:
             "whiteboard":  new_whiteboard,
             "action_type": "delegate_to_memory_manager",
             "payload":     decision.memory_manager_payload,
+        }
+
+    # Action 2.6: Delegate to Semantic Retriever
+    elif decision.action == "delegate_to_semantic_retriever" and decision.semantic_retriever_payload:
+        wb_dict = whiteboard.model_dump()
+        wb_dict["status"] = "retrieving_documents"
+        new_whiteboard = WhiteboardState(**wb_dict)
+        sr_payload = decision.semantic_retriever_payload
+        print(f"[Supervisor] Delegating to Semantic Retriever: '{sr_payload.analytical_goal[:80]}' in {sr_payload.dataset_filename}")
+
+        return {
+            "whiteboard":  new_whiteboard,
+            "action_type": "delegate_to_semantic_retriever",
+            "payload":     sr_payload,
         }
 
     # Action 2.75: Delegate to Chart Tool

@@ -1,3 +1,4 @@
+from src.core.config import get_agent_config
 """
 src/agents/data_strategist.py
 
@@ -98,7 +99,7 @@ _KNOWN_DATASET_SCHEMAS = {
 }
 
 
-def _get_dataset_metadata(dataset_references: list[str]) -> dict:
+def _get_dataset_metadata(dataset_references: list[str], id_to_filename: dict) -> dict:
     """
     Look up the schema for each requested dataset.
     Returns a dict of {filename: schema} for known files.
@@ -106,18 +107,18 @@ def _get_dataset_metadata(dataset_references: list[str]) -> dict:
     """
     metadata = {}
     for ref in dataset_references:
+        # Resolve dataset_id to filename if needed
+        resolved_ref = id_to_filename.get(ref, ref)
         # Normalize: match by basename regardless of path
-        basename = os.path.basename(ref)
+        basename = os.path.basename(resolved_ref)
         if basename in _KNOWN_DATASET_SCHEMAS:
             metadata[basename] = _KNOWN_DATASET_SCHEMAS[basename]
         else:
             metadata[basename] = {
                 "type": "unknown",
-                "summary": f"No schema metadata available for '{basename}'. Cannot make specific recommendations."
+                "summary": f"No schema metadata available for '{basename}' (ID: {ref}). Cannot make specific recommendations."
             }
-    # If no references provided, return all known datasets
-    if not dataset_references:
-        metadata = _KNOWN_DATASET_SCHEMAS
+    # If no references provided, return nothing rather than everything (enforce isolation)
     return metadata
 
 
@@ -201,15 +202,19 @@ def data_strategist_node(state: AgentState) -> AgentState:
         memory_context = "No historical context provided."
 
     # ── Load metadata for the requested datasets ─────────────────────────────
-    dataset_metadata = _get_dataset_metadata(dataset_refs)
+    id_to_filename = whiteboard.dataset_id_to_filename if whiteboard else {}
+    dataset_metadata = _get_dataset_metadata(dataset_refs, id_to_filename)
     metadata_str     = json.dumps(dataset_metadata, indent=2)
 
     # ─────────────────────────────────────────────────────────────────────────
     # STEP 1 — Research Phase (tool-enabled, no JSON mode)
     # ─────────────────────────────────────────────────────────────────────────
     research_llm = ChatGroq(
-        model="openai/gpt-oss-20b",
-        temperature=0.0,
+        model=get_agent_config("data_strategist")["model"],
+        temperature=get_agent_config("data_strategist")["temperature"],
+        max_tokens=get_agent_config("data_strategist")["max_tokens"],
+        
+        
         api_key=os.environ.get("GROQ_API_KEY_DATA_STRATEGIST"),
     ).bind_tools(_tools)
 
@@ -271,8 +276,11 @@ def data_strategist_node(state: AgentState) -> AgentState:
     format_instruction = FORMAT_INSTRUCTION_TEMPLATE.format(schema_instructions=schema_str)
 
     format_llm = ChatGroq(
-        model="openai/gpt-oss-20b",
-        temperature=0.0,
+        model=get_agent_config("data_strategist")["model"],
+        temperature=get_agent_config("data_strategist")["temperature"],
+        max_tokens=get_agent_config("data_strategist")["max_tokens"],
+        
+        
         api_key=os.environ.get("GROQ_API_KEY_DATA_STRATEGIST"),
     )
 

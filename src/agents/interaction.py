@@ -1,3 +1,4 @@
+from src.core.config import get_agent_config
 """
 src/agents/interaction.py
 
@@ -148,8 +149,11 @@ def interaction_node(state: AgentState) -> AgentState:
 
     # ── Step 4: Call LLM with raw JSON output ────────────────────────────────
     llm = ChatGroq(
-        model="openai/gpt-oss-20b",
-        temperature=0.0,
+        model=get_agent_config("interaction")["model"],
+        temperature=get_agent_config("interaction")["temperature"],
+        max_tokens=get_agent_config("interaction")["max_tokens"],
+        
+        
         api_key=os.environ.get("GROQ_API_KEY_INTERACTION"),
     )
 

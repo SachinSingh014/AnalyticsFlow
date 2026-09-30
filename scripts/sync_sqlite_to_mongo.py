@@ -9,6 +9,9 @@ from typing import List, Dict, Any
 # Ensure project root is in python path
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from dotenv import load_dotenv
+load_dotenv()
+
 from src.core.connections import get_mongo_db
 
 try:
@@ -41,7 +44,7 @@ def generate_aliases(filename: str, description: str) -> List[str]:
             return aliases
             
         llm = ChatGroq(
-            model="llama-3.1-8b-instant",
+            model="openai/gpt-oss-20b",
             temperature=0.0,
             api_key=api_key,
         )

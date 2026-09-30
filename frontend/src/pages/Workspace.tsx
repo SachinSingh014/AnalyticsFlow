@@ -204,7 +204,7 @@ const Workspace = () => {
                       <div className="flex items-center justify-between text-xs pb-1 border-b border-surface-container">
                         <div className="flex items-center gap-2">
                           <span className="w-2 h-2 rounded-full bg-primary"></span>
-                          <span className="font-semibold text-primary">Dr. Elena Vance</span>
+                          <span className="font-semibold text-primary">Sachin Singh</span>
                         </div>
                       </div>
                       <p className="text-xs sm:text-sm text-on-surface leading-relaxed whitespace-pre-wrap">
@@ -278,7 +278,7 @@ const Workspace = () => {
           </div>
 
           {/* MODERN CHAT INPUT COMPOSER */}
-          <ChatComposer onSubmit={handleSubmit} isLoading={isLoading} />
+          <ChatComposer onSubmit={handleSubmit} isLoading={isLoading} userId="user_sachin_7749" />
         </div>
 
         {/* RIGHT SIDE ANALYTICAL CONTEXT INSPECTOR */}

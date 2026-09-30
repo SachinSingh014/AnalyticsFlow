@@ -5,9 +5,10 @@ import json
 from contextlib import asynccontextmanager
 from pydantic import BaseModel
 from typing import Optional
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+import shutil
 
 from src.memory.chat_history_db import get_session_messages, get_user_sessions, save_message
 from src.memory.checkpointer import load_whiteboard
@@ -190,6 +191,96 @@ def update_config(new_config: dict):
         return {"status": "success", "config": new_config}
     else:
         raise HTTPException(status_code=500, detail="Failed to save configuration")
+
+
+# ─── Upload & Ingestion Endpoint ──────────────────────────────────────────────
+
+UPLOAD_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+    "data", "mock"
+)
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+@app.post("/api/upload")
+async def upload_and_ingest(file: UploadFile = File(...), user_id: str = Form(default="default_user")):
+    """
+    Accepts a file upload from the UI, saves it to data/mock/,
+    runs the ingestion pipeline to embed & index it,
+    then syncs metadata + aliases to MongoDB so agents can discover it immediately.
+    """
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+
+    ALLOWED_EXTENSIONS = {".pdf", ".xlsx", ".xls", ".csv", ".txt", ".doc", ".docx"}
+    ext = os.path.splitext(file.filename)[1].lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file type '{ext}'. Allowed: {', '.join(ALLOWED_EXTENSIONS)}"
+        )
+
+    # 1. Save the uploaded file
+    dest_path = os.path.join(UPLOAD_DIR, file.filename)
+    try:
+        with open(dest_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to save file: {e}")
+
+    # 2. Run ingestion pipeline in a thread pool (it's CPU-bound / sync)
+    def _run_ingestion():
+        from data_ingestion.pipeline import ingest
+        from data_ingestion.vector_store.qdrant_store import close_qdrant_client
+        try:
+            result = ingest(dest_path)
+            return result
+        finally:
+            close_qdrant_client()
+
+    loop = asyncio.get_event_loop()
+    with ThreadPoolExecutor() as pool:
+        ingest_result = await loop.run_in_executor(pool, _run_ingestion)
+
+    if ingest_result.get("status") == "SKIPPED":
+        return {
+            "status": "already_exists",
+            "message": f"'{file.filename}' was already ingested.",
+            "dataset_id": ingest_result.get("dataset_id"),
+            "filename": file.filename,
+        }
+
+    # 3. Sync metadata + generate LLM aliases in MongoDB
+    def _run_sync():
+        from scripts.sync_sqlite_to_mongo import sync_metadata
+        sync_metadata()
+
+    with ThreadPoolExecutor() as pool:
+        await loop.run_in_executor(pool, _run_sync)
+
+    return {
+        "status": "success",
+        "message": f"'{file.filename}' ingested and registered successfully.",
+        "dataset_id": ingest_result.get("dataset_id"),
+        "filename": file.filename,
+        "chunks_indexed": ingest_result.get("rag_reference", {}).get("chunk_count", 0)
+            if isinstance(ingest_result.get("rag_reference"), dict) else 0,
+    }
+
+
+@app.get("/api/datasets")
+def get_all_datasets():
+    """
+    Returns a list of all successfully ingested datasets from MongoDB.
+    """
+    from src.core.connections import get_mongo_db
+    try:
+        db = get_mongo_db()
+        col = db["dataset_metadata"]
+        # Exclude _id to avoid serialization issues
+        datasets = list(col.find({}, {"_id": 0}).sort("updated_at", -1))
+        return {"datasets": datasets}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 if __name__ == "__main__":
     print("Starting AnalyticsFlow API Server...")

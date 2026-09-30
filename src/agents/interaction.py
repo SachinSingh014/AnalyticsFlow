@@ -129,7 +129,11 @@ def interaction_node(state: AgentState) -> AgentState:
     """
     from src.memory.sliding_window import fetch_recent_messages, format_for_prompt
 
-    user_prompt = state["user_original_prompt"]
+    user_prompt = state.get("user_original_prompt")
+    if not user_prompt and state.get("messages"):
+        user_prompt = state["messages"][-1].content
+    if not user_prompt:
+        user_prompt = ""
     session_id  = state.get("session_id", "default_sess")
 
     # ── Step 1: Seed registry ─────────────────────────────────────────────────

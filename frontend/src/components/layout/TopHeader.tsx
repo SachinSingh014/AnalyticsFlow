@@ -5,8 +5,6 @@ const TopHeader = () => {
     <header className="h-16 px-6 bg-surface-bright/95 backdrop-blur-md border-b border-outline-variant/50 flex items-center justify-between shrink-0 z-20">
       {/* Breadcrumb info */}
       <div className="flex items-center gap-3 min-w-0">
-        <span className="px-2 py-0.5 rounded text-[10px] font-label-sm bg-primary-container text-primary font-bold">PRO</span>
-        <div className="h-4 w-px bg-outline-variant"></div>
         <div className="flex items-center gap-2 truncate">
           <span className="text-on-surface-variant text-sm font-medium">Workspace</span>
           <span className="material-symbols-outlined text-[16px] text-outline-variant">chevron_right</span>

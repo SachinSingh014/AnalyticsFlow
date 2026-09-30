@@ -116,7 +116,7 @@ def context_hydrator_node(state: AgentState) -> AgentState:
             )
             resolved_dataset_ids.add(ds_id)
             id_to_filename[ds_id] = filename
-            print(f"[ContextHydrator] '{concept}' → dataset_id='{ds_id}' (column index, unambiguous)")
+            print(f"[ContextHydrator] '{concept}' -> dataset_id='{ds_id}' (column index, unambiguous)")
 
         elif len(matching_datasets) > 1:
             # Ambiguous: same column name exists in multiple datasets — set blocker
@@ -126,7 +126,7 @@ def context_hydrator_node(state: AgentState) -> AgentState:
                 f"Please ask the user to clarify which dataset they are referring to."
             )
             blockers.append(blocker_msg)
-            print(f"[ContextHydrator] Ambiguous concept '{concept}' → {matching_datasets}")
+            print(f"[ContextHydrator] Ambiguous concept '{concept}' -> {matching_datasets}")
 
         else:
             # ── Priority 2b: Fuzzy / partial substring + token-overlap match ──
@@ -159,7 +159,7 @@ def context_hydrator_node(state: AgentState) -> AgentState:
                 )
                 resolved_dataset_ids.add(ds_id)
                 id_to_filename[ds_id] = filename
-                print(f"[ContextHydrator] '{concept}' → dataset_id='{ds_id}' (fuzzy match via columns: {matched_cols})")
+                print(f"[ContextHydrator] '{concept}' -> dataset_id='{ds_id}' (fuzzy match via columns: {matched_cols})")
 
             elif len(fuzzy_matches) > 1:
                 dataset_list = ", ".join(fuzzy_matches.keys())
@@ -168,7 +168,7 @@ def context_hydrator_node(state: AgentState) -> AgentState:
                     f"Please ask the user to clarify which dataset they are referring to."
                 )
                 blockers.append(blocker_msg)
-                print(f"[ContextHydrator] Fuzzy ambiguous '{concept}' → {list(fuzzy_matches.keys())}")
+                print(f"[ContextHydrator] Fuzzy ambiguous '{concept}' -> {list(fuzzy_matches.keys())}")
 
             else:
                 # Truly unresolvable concept (e.g. a verb, stop word, or pure noise)
@@ -207,7 +207,7 @@ def context_hydrator_node(state: AgentState) -> AgentState:
 
     print(
         f"[ContextHydrator] Resolved active_datasets (IDs): {wb_dict['active_datasets']} | "
-        f"id→filename: {id_to_filename} | Blockers: {'yes' if blockers else 'none'}"
+        f"id->filename: {id_to_filename} | Blockers: {'yes' if blockers else 'none'}"
     )
 
     return {"whiteboard": new_whiteboard}

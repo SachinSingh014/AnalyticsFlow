@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
+import DataLibraryModal from './DataLibraryModal';
 
 interface Session {
   session_id: string;
@@ -10,6 +11,7 @@ interface Session {
 
 const Sidebar = () => {
   const [sessions, setSessions] = useState<Session[]>([]);
+  const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const navigate = useNavigate();
 
   const fetchSessions = async () => {
@@ -39,7 +41,6 @@ const Sidebar = () => {
             </div>
             <span className="font-headline-sm text-base font-bold text-on-surface tracking-tight">AnalyticsFlow</span>
           </div>
-          <span className="font-label-sm text-[10px] px-2 py-0.5 rounded-full bg-primary-container text-primary font-bold uppercase tracking-wider">PRO</span>
         </div>
 
         {/* Action Button */}
@@ -75,6 +76,13 @@ const Sidebar = () => {
         {/* Bottom Profile & Utilities */}
         <div className="p-3 border-t border-outline-variant/50 bg-surface-container-low shrink-0 space-y-2">
           <nav className="space-y-0.5">
+            <button 
+              onClick={() => setIsLibraryOpen(true)}
+              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface text-xs font-medium transition-colors"
+            >
+              <span className="material-symbols-outlined text-[17px]">database</span>
+              <span>Data Library</span>
+            </button>
             <button className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface text-xs font-medium transition-colors">
               <span className="material-symbols-outlined text-[17px]">menu_book</span>
               <span>Help & Docs</span>
@@ -86,15 +94,17 @@ const Sidebar = () => {
           </nav>
 
           <div className="flex items-center gap-2.5 p-2 rounded-xl bg-surface-container-lowest border border-outline-variant/60 shadow-xs cursor-pointer hover:bg-surface-container-low transition-colors">
-            <img src="https://ui-avatars.com/api/?name=Elena+Vance&background=d95d39&color=fff" alt="Elena Vance" className="w-8 h-8 rounded-full object-cover shrink-0 ring-1 ring-outline-variant" />
+            <img src="https://ui-avatars.com/api/?name=Sachin+Singh&background=d95d39&color=fff" alt="Sachin Singh" className="w-8 h-8 rounded-full object-cover shrink-0 ring-1 ring-outline-variant" />
             <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-on-surface truncate">Dr. Elena Vance</div>
-              <div className="text-[11px] font-label-sm text-on-surface-variant truncate">Lead Data Scientist</div>
+              <div className="text-xs font-semibold text-on-surface truncate">Sachin Singh</div>
             </div>
             <span className="material-symbols-outlined text-[16px] text-outline shrink-0">unfold_more</span>
           </div>
         </div>
       </div>
+      
+      {/* Modals */}
+      <DataLibraryModal isOpen={isLibraryOpen} onClose={() => setIsLibraryOpen(false)} />
     </aside>
   );
 };

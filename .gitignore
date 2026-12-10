@@ -5,3 +5,4 @@ __pycache__/
 logs/traces/
 scratch/
 .env
+data/

@@ -15,7 +15,7 @@ from src.memory.checkpointer import load_whiteboard
 from src.memory.sliding_window import push_message
 from src.schemas.state_models import AgentState, WhiteboardState
 from src.core.middleware import start_trace, set_root_span, set_session_id
-from src.core.connections import seed_dataset_registry
+from src.core.connections import seed_dataset_registry, get_mongo_db
 import uvicorn
 
 # We must import build_graph from main
@@ -53,6 +53,56 @@ class ChatRequest(BaseModel):
     user_id: str
     message: str
     session_id: Optional[str] = None  # If None, a new session is created
+
+
+def _resolve_dataset_filenames(dataset_ids: list[str], existing_map: Optional[dict] = None, metadata_cache: Optional[dict] = None) -> dict[str, str]:
+    """Ensure every active dataset_id maps to its human-readable filename."""
+    resolved = dict(existing_map or {})
+    metadata_cache = metadata_cache or {}
+    missing_ids = []
+
+    for ds_id in dataset_ids or []:
+        if ds_id in resolved and resolved[ds_id]:
+            continue
+        cached_name = metadata_cache.get(ds_id, {}).get("filename") if isinstance(metadata_cache.get(ds_id), dict) else None
+        if cached_name:
+            resolved[ds_id] = cached_name
+        else:
+            missing_ids.append(ds_id)
+
+    if missing_ids:
+        try:
+            db = get_mongo_db()
+            for doc in db["dataset_metadata"].find({"dataset_id": {"$in": missing_ids}}, {"_id": 0, "dataset_id": 1, "filename": 1}):
+                ds_id = doc.get("dataset_id")
+                filename = doc.get("filename")
+                if ds_id and filename:
+                    resolved[ds_id] = filename
+
+            still_missing = [ds_id for ds_id in missing_ids if ds_id not in resolved]
+            if still_missing:
+                for doc in db["dataset_registry"].find({"dataset_id": {"$in": still_missing}}, {"_id": 0, "dataset_id": 1, "filename": 1}):
+                    ds_id = doc.get("dataset_id")
+                    filename = doc.get("filename")
+                    if ds_id and filename:
+                        resolved[ds_id] = filename
+        except Exception as e:
+            print(f"[Server] Warning: could not resolve dataset filenames: {e}")
+
+    return resolved
+
+
+def _enrich_whiteboard_dict(wb_dict: Optional[dict]) -> Optional[dict]:
+    """Attach resolved dataset_id -> filename mappings onto a serialized whiteboard."""
+    if not wb_dict:
+        return wb_dict
+    enriched = dict(wb_dict)
+    enriched["dataset_id_to_filename"] = _resolve_dataset_filenames(
+        enriched.get("active_datasets") or [],
+        enriched.get("dataset_id_to_filename"),
+        enriched.get("active_dataset_metadata"),
+    )
+    return enriched
 
 from fastapi.responses import StreamingResponse
 
@@ -116,11 +166,15 @@ def chat_endpoint(req: ChatRequest):
                         yield f"event: status\ndata: {status_str}\n\n"
                     
                     if "whiteboard" in state_update and state_update["whiteboard"]:
-                        wb = state_update["whiteboard"]
+                        wb_raw = state_update["whiteboard"]
+                        wb_dict = _enrich_whiteboard_dict(
+                            wb_raw.model_dump() if hasattr(wb_raw, "model_dump") else wb_raw
+                        )
                         context_data = json.dumps({
-                            "current_goal": wb.current_goal,
-                            "active_datasets": wb.active_datasets,
-                            "status": wb.status
+                            "current_goal": wb_dict.get("current_goal"),
+                            "active_datasets": wb_dict.get("active_datasets", []),
+                            "dataset_id_to_filename": wb_dict.get("dataset_id_to_filename", {}),
+                            "status": wb_dict.get("status")
                         })
                         yield f"event: context_update\ndata: {context_data}\n\n"
 
@@ -140,10 +194,11 @@ def chat_endpoint(req: ChatRequest):
             save_message(session_id, req.user_id, "user", req.message)
             save_message(session_id, req.user_id, "assistant", final_answer)
             
+            final_wb_dict = final_whiteboard.model_dump() if hasattr(final_whiteboard, "model_dump") else final_whiteboard
             result_payload = {
                 "session_id": session_id,
                 "response": final_answer,
-                "whiteboard": final_whiteboard.model_dump()
+                "whiteboard": _enrich_whiteboard_dict(final_wb_dict)
             }
             yield f"event: result\ndata: {json.dumps(result_payload)}\n\n"
             
@@ -172,7 +227,7 @@ def get_chat_history(session_id: str):
     try:
         messages = get_session_messages(session_id)
         existing_whiteboard = load_whiteboard(session_id)
-        wb_dict = existing_whiteboard.model_dump() if existing_whiteboard else None
+        wb_dict = _enrich_whiteboard_dict(existing_whiteboard.model_dump()) if existing_whiteboard else None
         return {"messages": messages, "whiteboard": wb_dict}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -279,6 +334,38 @@ def get_all_datasets():
         # Exclude _id to avoid serialization issues
         datasets = list(col.find({}, {"_id": 0}).sort("updated_at", -1))
         return {"datasets": datasets}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/memory")
+def get_memory_overview(user_id: str = "user_sachin_7749", session_id: Optional[str] = None):
+    """
+    Returns all 3 memory tiers (Sliding Window, Rolling Summary, Global Memory)
+    from MongoDB for inspection in the UI.
+    """
+    try:
+        db = get_mongo_db()
+
+        sw_query = {"session_id": session_id} if session_id else {}
+        sliding_window = list(db["sliding_window"].find(sw_query, {"_id": 0}).limit(10))
+
+        rs_query = {"session_id": session_id} if session_id else {"user_id": user_id}
+        rolling_summary = list(
+            db["chat_memory"].find(rs_query, {"_id": 0}).sort("last_updated", -1).limit(10)
+        )
+
+        global_memory = list(
+            db["global_memory"].find({"user_id": user_id}, {"_id": 0}).sort("last_updated", -1)
+        )
+
+        return {
+            "user_id": user_id,
+            "session_id": session_id,
+            "sliding_window": sliding_window,
+            "rolling_summary": rolling_summary,
+            "global_memory": global_memory,
+        }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

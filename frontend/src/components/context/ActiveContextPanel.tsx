@@ -5,9 +5,10 @@ interface ActiveContextPanelProps {
   isOpen: boolean;
   onClose: () => void;
   whiteboard?: any;
+  datasetNameMap?: Record<string, string>;
 }
 
-const ActiveContextPanel: React.FC<ActiveContextPanelProps> = ({ isOpen, onClose, whiteboard }) => {
+const ActiveContextPanel: React.FC<ActiveContextPanelProps> = ({ isOpen, onClose, whiteboard, datasetNameMap }) => {
   return (
     <aside className={clsx(
       "h-full bg-surface-container-low border-l border-outline-variant/60 flex flex-col shrink-0 overflow-y-auto custom-scrollbar transition-all duration-300",
@@ -48,7 +49,11 @@ const ActiveContextPanel: React.FC<ActiveContextPanelProps> = ({ isOpen, onClose
           <div className="space-y-2">
             {whiteboard?.active_datasets && whiteboard.active_datasets.length > 0 ? (
               whiteboard.active_datasets.map((datasetId: string) => {
-                const filename = whiteboard.dataset_id_to_filename?.[datasetId] || datasetId;
+                const filename =
+                  whiteboard.dataset_id_to_filename?.[datasetId] ||
+                  whiteboard.active_dataset_metadata?.[datasetId]?.filename ||
+                  datasetNameMap?.[datasetId] ||
+                  datasetId;
                 return (
                   <div key={datasetId} className="flex items-center gap-2.5 p-2 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs text-on-surface shadow-sm">
                     <span className="material-symbols-outlined text-[16px] text-tertiary">table_chart</span>

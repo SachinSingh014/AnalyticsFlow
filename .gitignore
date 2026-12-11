@@ -6,3 +6,4 @@ logs/traces/
 scratch/
 .env
 data/
+plan/

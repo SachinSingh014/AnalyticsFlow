@@ -17,6 +17,8 @@ const Settings = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState("");
   const [activeSection, setActiveSection] = useState("provider");
+  const [apiKeyPlaceholder, setApiKeyPlaceholder] = useState("");
+  const [showApiKey, setShowApiKey] = useState(false);
 
   const fetchConfig = () => {
     fetch('http://localhost:8000/api/config')
@@ -188,6 +190,30 @@ const Settings = () => {
                   </select>
                   <span className="material-symbols-outlined text-[20px] text-on-surface-variant absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
                 </div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-on-surface">API Key</label>
+              <div className="relative">
+                <input
+                  type={showApiKey ? "text" : "password"}
+                  value={apiKeyPlaceholder}
+                  onChange={(e) => setApiKeyPlaceholder(e.target.value)}
+                  placeholder="Enter API key (e.g., gsk_... or sk-...)"
+                  autoComplete="off"
+                  className="w-full px-3.5 py-2.5 pr-10 rounded-lg bg-surface border border-outline-variant/50 text-on-surface text-sm font-mono focus:ring-2 focus:ring-primary/30 placeholder:font-sans placeholder:text-on-surface-variant/60"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowApiKey((prev) => !prev)}
+                  aria-label={showApiKey ? "Hide API key" : "Show API key"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-on-surface transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[19px]">
+                    {showApiKey ? "visibility_off" : "visibility"}
+                  </span>
+                </button>
               </div>
             </div>
 

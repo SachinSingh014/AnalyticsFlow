@@ -57,9 +57,9 @@ const Sidebar = () => {
             <div className="px-2.5 py-1 text-[11px] font-label-sm text-on-surface-variant/80 uppercase tracking-wider font-semibold">Recent Sessions</div>
             <nav className="space-y-0.5">
               {sessions.map(session => (
-                <NavLink 
+                <NavLink
                   key={session.session_id}
-                  to={`/workspace/${session.session_id}`} 
+                  to={`/workspace/${session.session_id}`}
                   className={({ isActive }) => clsx("flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium truncate transition-colors", isActive ? "bg-surface-container-lowest border-l-[3px] border-primary shadow-xs text-on-surface" : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface")}
                 >
                   <span className={clsx("material-symbols-outlined text-[16px] shrink-0", "text-outline")}>chat_bubble</span>
@@ -76,17 +76,18 @@ const Sidebar = () => {
         {/* Bottom Profile & Utilities */}
         <div className="p-3 border-t border-outline-variant/50 bg-surface-container-low shrink-0 space-y-2">
           <nav className="space-y-0.5">
-            <button 
+            <button
               onClick={() => setIsLibraryOpen(true)}
               className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface text-xs font-medium transition-colors"
             >
               <span className="material-symbols-outlined text-[17px]">database</span>
               <span>Data Library</span>
             </button>
+            {/* removed the help and docs button
             <button className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface text-xs font-medium transition-colors">
               <span className="material-symbols-outlined text-[17px]">menu_book</span>
               <span>Help & Docs</span>
-            </button>
+            </button>*/}
             <NavLink to="/settings" className={({ isActive }) => clsx("flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors", isActive ? "text-primary bg-surface-container" : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface")}>
               <span className="material-symbols-outlined text-[17px]">settings</span>
               <span>Settings</span>
@@ -102,7 +103,7 @@ const Sidebar = () => {
           </div>
         </div>
       </div>
-      
+
       {/* Modals */}
       <DataLibraryModal isOpen={isLibraryOpen} onClose={() => setIsLibraryOpen(false)} />
     </aside>

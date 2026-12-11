@@ -30,16 +30,16 @@ const TopHeader = () => {
 
       {/* Utilities */}
       <div className="flex items-center gap-1.5">
-        <button className="w-8 h-8 flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" title="Share">
+        {/* removed three placeholder buttons share , download and dock to right from the top header <button className="w-8 h-8 flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" title="Share">
           <span className="material-symbols-outlined text-[20px]">share</span>
-        </button>
+        </button> 
         <button className="w-8 h-8 flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" title="Export">
           <span className="material-symbols-outlined text-[20px]">download</span>
         </button>
         <div className="w-px h-4 bg-outline-variant mx-1"></div>
-        <button className="w-8 h-8 flex items-center justify-center rounded-lg text-primary bg-primary-container/50 hover:bg-primary-container transition-colors" title="Toggle Sidebar">
+         <button className="w-8 h-8 flex items-center justify-center rounded-lg text-primary bg-primary-container/50 hover:bg-primary-container transition-colors" title="Toggle Sidebar">
           <span className="material-symbols-outlined text-[20px]">dock_to_right</span>
-        </button>
+        </button> */}
       </div>
     </header>
   );

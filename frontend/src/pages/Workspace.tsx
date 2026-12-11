@@ -35,7 +35,30 @@ const Workspace = () => {
   const [loadingStatus, setLoadingStatus] = useState<string>("");
   const [sessionId, setSessionId] = useState<string | null>(routeSessionId || null);
   const [whiteboard, setWhiteboard] = useState<any>(null);
+  const [datasetNameMap, setDatasetNameMap] = useState<Record<string, string>>({});
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    fetch('http://localhost:8000/api/datasets')
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (!data?.datasets) return;
+        const map: Record<string, string> = {};
+        for (const ds of data.datasets) {
+          if (ds.dataset_id && ds.filename) {
+            map[ds.dataset_id] = ds.filename;
+          }
+        }
+        setDatasetNameMap(map);
+      })
+      .catch(err => console.error("Failed to fetch dataset names:", err));
+  }, []);
+
+  const resolveDatasetName = (datasetId: string) =>
+    whiteboard?.dataset_id_to_filename?.[datasetId] ||
+    whiteboard?.active_dataset_metadata?.[datasetId]?.filename ||
+    datasetNameMap[datasetId] ||
+    datasetId;
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -119,7 +142,14 @@ const Workspace = () => {
               setLoadingStatus(dataStr);
             } else if (eventType === "context_update") {
               const data = JSON.parse(dataStr);
-              setWhiteboard((prev: any) => ({ ...prev, ...data }));
+              setWhiteboard((prev: any) => ({
+                ...prev,
+                ...data,
+                dataset_id_to_filename: {
+                  ...(prev?.dataset_id_to_filename || {}),
+                  ...(data.dataset_id_to_filename || {})
+                }
+              }));
             } else if (eventType === "result") {
               const data = JSON.parse(dataStr);
               if (data.session_id && !sessionId) {
@@ -261,12 +291,15 @@ const Workspace = () => {
                     <div className="w-max max-w-[400px] rounded-xl px-4 py-2.5 bg-surface-container-lowest border border-primary/20 shadow-xs">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-primary mb-1">Active Context</div>
                       <div className="flex flex-wrap gap-1.5">
-                        {whiteboard.active_datasets.map((ds: string, i: number) => (
-                          <div key={i} className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary-container text-on-primary-container text-[11px] font-medium border border-primary/10">
-                            <span className="material-symbols-outlined text-[13px]">dataset</span>
-                            <span className="truncate max-w-[150px]">{ds}</span>
-                          </div>
-                        ))}
+                        {whiteboard.active_datasets.map((ds: string, i: number) => {
+                          const displayName = resolveDatasetName(ds);
+                          return (
+                            <div key={i} className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary-container text-on-primary-container text-[11px] font-medium border border-primary/10">
+                              <span className="material-symbols-outlined text-[13px]">dataset</span>
+                              <span className="truncate max-w-[150px]" title={displayName}>{displayName}</span>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -282,7 +315,12 @@ const Workspace = () => {
         </div>
 
         {/* RIGHT SIDE ANALYTICAL CONTEXT INSPECTOR */}
-        <ActiveContextPanel isOpen={isContextOpen} onClose={() => setIsContextOpen(false)} whiteboard={whiteboard} />
+        <ActiveContextPanel
+          isOpen={isContextOpen}
+          onClose={() => setIsContextOpen(false)}
+          whiteboard={whiteboard}
+          datasetNameMap={datasetNameMap}
+        />
       </div>
     </>
   );

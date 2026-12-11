@@ -337,6 +337,38 @@ def get_all_datasets():
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+
+@app.get("/api/memory")
+def get_memory_overview(user_id: str = "user_sachin_7749", session_id: Optional[str] = None):
+    """
+    Returns all 3 memory tiers (Sliding Window, Rolling Summary, Global Memory)
+    from MongoDB for inspection in the UI.
+    """
+    try:
+        db = get_mongo_db()
+
+        sw_query = {"session_id": session_id} if session_id else {}
+        sliding_window = list(db["sliding_window"].find(sw_query, {"_id": 0}).limit(10))
+
+        rs_query = {"session_id": session_id} if session_id else {"user_id": user_id}
+        rolling_summary = list(
+            db["chat_memory"].find(rs_query, {"_id": 0}).sort("last_updated", -1).limit(10)
+        )
+
+        global_memory = list(
+            db["global_memory"].find({"user_id": user_id}, {"_id": 0}).sort("last_updated", -1)
+        )
+
+        return {
+            "user_id": user_id,
+            "session_id": session_id,
+            "sliding_window": sliding_window,
+            "rolling_summary": rolling_summary,
+            "global_memory": global_memory,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 if __name__ == "__main__":
     print("Starting AnalyticsFlow API Server...")
     uvicorn.run("src.api.server:app", host="0.0.0.0", port=8000, reload=True)

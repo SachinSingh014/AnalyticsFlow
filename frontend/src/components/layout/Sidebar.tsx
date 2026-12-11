@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate, useParams } from 'react-router-dom';
 import clsx from 'clsx';
 import DataLibraryModal from './DataLibraryModal';
+import MemoryModal from './MemoryModal';
 
 interface Session {
   session_id: string;
@@ -12,7 +13,9 @@ interface Session {
 const Sidebar = () => {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
+  const [isMemoryOpen, setIsMemoryOpen] = useState(false);
   const navigate = useNavigate();
+  const { sessionId } = useParams<{ sessionId: string }>();
 
   const fetchSessions = async () => {
     try {
@@ -83,6 +86,13 @@ const Sidebar = () => {
               <span className="material-symbols-outlined text-[17px]">database</span>
               <span>Data Library</span>
             </button>
+            <button
+              onClick={() => setIsMemoryOpen(true)}
+              className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface text-xs font-medium transition-colors"
+            >
+              <span className="material-symbols-outlined text-[17px]">psychology</span>
+              <span>Memory</span>
+            </button>
             {/* removed the help and docs button
             <button className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface text-xs font-medium transition-colors">
               <span className="material-symbols-outlined text-[17px]">menu_book</span>
@@ -106,6 +116,7 @@ const Sidebar = () => {
 
       {/* Modals */}
       <DataLibraryModal isOpen={isLibraryOpen} onClose={() => setIsLibraryOpen(false)} />
+      <MemoryModal isOpen={isMemoryOpen} onClose={() => setIsMemoryOpen(false)} sessionId={sessionId} />
     </aside>
   );
 };
